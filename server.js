@@ -17,9 +17,9 @@ app.disable('x-powered-by');
 // Parse JSON bodies; anything bigger than 2 KB is rejected with 413.
 app.use(express.json({ limit: '2kb' }));
 
-// ---------- Simple in-memory rate limit: 120 requests per minute per IP on /api ----------
+// ---------- Simple in-memory rate limit: 240 requests per minute per IP on /api ----------
 
-const RATE_LIMIT = 120;
+const RATE_LIMIT = 240; // retries and practice need more requests than v1
 const RATE_WINDOW_MS = 60 * 1000;
 const hits = new Map(); // ip -> { count, windowStart }
 
@@ -95,6 +95,11 @@ function dailySet(date) {
   return ids.map((id) => game.getQuestion(id));
 }
 
+// Today's set as a JSON array string, for the "only today's set" SQL filters in db.js.
+function dailyIdsJson(date) {
+  return JSON.stringify(dailySet(date).map((q) => q.id));
+}
+
 // The question must exist AND be part of today's set.
 function requireTodayQuestion(questionId, today) {
   if (typeof questionId !== 'string' || questionId.length > 50) {
@@ -122,6 +127,55 @@ function readVotes(questionId) {
   for (const row of queries.getVotes.all(questionId)) votes.set(row.answer, row.count);
   return votes;
 }
+
+// The "answer" field of a request body: a string up to 100 characters (missing = empty).
+function readAnswer(body) {
+  let answer = body ? body.answer : undefined;
+  if (answer === undefined || answer === null) answer = '';
+  if (typeof answer !== 'string') throw new HttpError(400, 'answer must be a string');
+  answer = answer.trim();
+  if (answer.length > MAX_ANSWER_LENGTH) throw new HttpError(400, 'answer is too long');
+  return answer;
+}
+
+// ---------- Answer handling shared by the daily round and practice ----------
+//
+// open  = the open question: { startedAt, attempts, lastNormalized }
+// store = how this mode saves things (the only part that differs between the modes):
+//   store.saveRetry(normalized)           remember one more wrong try
+//   store.saveFinished(result, attempts)  save the final result (daily: + vote, practice: no vote)
+// Runs inside one transaction: if anything throws, nothing is saved.
+const handleAnswer = db.transaction((question, open, rawAnswer, now, store) => {
+  const check = game.checkAnswer(question, open, rawAnswer, now);
+
+  if (check.status === 'capped') {
+    throw new HttpError(429, 'Too many wrong attempts on this question, wait for the timer');
+  }
+
+  if (check.status === 'retry') {
+    // The same text as last time is not counted again.
+    if (!check.repeat) store.saveRetry(check.normalized);
+    return {
+      result: { status: 'retry', suggestion: check.suggestion, repeat: check.repeat },
+      attempts: check.repeat ? open.attempts : open.attempts + 1,
+      secondsLeft: game.secondsLeft(open.startedAt, now),
+    };
+  }
+
+  // Finished: 'ok' or 'timeout'. The distribution is read BEFORE any vote is added.
+  const votes = readVotes(question.id);
+  const top = game.topAnswers(question, votes, 5);
+  let result;
+  let attempts = open.attempts;
+  if (check.status === 'ok') {
+    result = { status: 'ok', canonical: check.answer.name, ...game.rate(question, votes, check.answer.name) };
+    attempts += 1; // the correct answer is an attempt too
+  } else {
+    result = { status: 'timeout', canonical: null, tier: null, percent: null, points: 0 };
+  }
+  store.saveFinished(result, attempts);
+  return { result, top };
+});
 
 // ---------- API ----------
 
@@ -162,75 +216,53 @@ app.post('/api/question/start', (req, res) => {
   if (play.answered_at !== null) {
     throw new HttpError(409, 'Already answered', { result: toResult(play) });
   }
-  const elapsed = (Date.now() - play.started_at) / 1000;
   res.json({
     startedAt: new Date(play.started_at).toISOString(),
-    secondsLeft: Math.max(0, game.round2(game.SECONDS_PER_QUESTION - elapsed)),
+    secondsLeft: game.secondsLeft(play.started_at, Date.now()),
+    attempts: play.attempts, // wrong tries so far (after a reload the client shows the counter)
   });
 });
 
-// Score one answer. Everything that touches the votes happens inside one transaction.
-const scoreAnswer = db.transaction((play, question, rawAnswer, now) => {
-  const votes = readVotes(question.id); // distribution BEFORE this player's vote
-  const top = game.topAnswers(question, votes, 5);
-  const limitMs = (game.SECONDS_PER_QUESTION + game.GRACE_SECONDS) * 1000;
-
-  let result;
-  if (rawAnswer === '' || now - play.started_at > limitMs) {
-    result = { status: 'timeout', canonical: null, tier: null, percent: null, points: 0 };
-  } else {
-    const answer = game.findAnswer(question, rawAnswer);
-    if (!answer) {
-      result = { status: 'invalid', canonical: null, tier: null, percent: null, points: 0 };
-    } else {
-      const percent = game.shareOf(question, votes, answer.name);
-      const tier = game.tierFor(percent);
-      result = {
-        status: 'ok',
-        canonical: answer.name,
-        tier: tier.name,
-        percent: game.round2(percent),
-        points: tier.points,
-      };
-      queries.addVote.run(question.id, answer.name); // +1 vote AFTER computing the share
-    }
-  }
-
-  const info = queries.answerPlay.run(
-    now, rawAnswer, result.canonical, result.status, result.tier, result.percent, result.points,
-    play.player_id, play.play_date, play.question_id
-  );
-  // 0 changed rows = someone answered in between. Throwing rolls the whole transaction back.
-  if (info.changes === 0) throw new HttpError(409, 'Already answered');
-  return { result, top };
-});
-
+// Daily answer: ok / retry / timeout, saved in "plays".
 app.post('/api/answer', (req, res) => {
   const { playerId, questionId } = req.body || {};
-  let { answer } = req.body || {};
   const today = game.todayString();
   requirePlayer(playerId);
   const question = requireTodayQuestion(questionId, today);
-
-  if (answer === undefined || answer === null) answer = '';
-  if (typeof answer !== 'string') throw new HttpError(400, 'answer must be a string');
-  answer = answer.trim();
-  if (answer.length > MAX_ANSWER_LENGTH) throw new HttpError(400, 'answer is too long');
+  const answer = readAnswer(req.body);
+  const idsJson = dailyIdsJson(today);
 
   const play = queries.getPlay.get(playerId, today, questionId);
   if (!play) throw new HttpError(400, 'Question not started: call /api/question/start first');
 
   if (play.answered_at !== null) {
-    // Repeated answer: return what was saved the first time.
+    // Already finished: return what was saved the first time.
     throw new HttpError(409, 'Already answered', {
       result: toResult(play),
       top: game.topAnswers(question, readVotes(questionId), 5),
-      total: queries.totalOfDay.get(playerId, today).total,
+      total: queries.totalOfDay.get(playerId, today, idsJson).total,
     });
   }
 
-  const { result, top } = scoreAnswer(play, question, answer, Date.now());
-  res.json({ result, top, total: queries.totalOfDay.get(playerId, today).total });
+  const now = Date.now();
+  const open = { startedAt: play.started_at, attempts: play.attempts, lastNormalized: play.last_normalized };
+  const key = [playerId, today, questionId]; // primary key of the plays row
+  const data = handleAnswer(question, open, answer, now, {
+    saveRetry: (normalized) => queries.retryPlay.run(normalized, ...key),
+    saveFinished: (result, attempts) => {
+      // +1 vote only for a recognized answer (its share was already calculated without it)
+      if (result.status === 'ok') queries.addVote.run(questionId, result.canonical);
+      const info = queries.answerPlay.run(
+        now, answer, result.canonical, result.status, result.tier, result.percent, result.points,
+        attempts, ...key
+      );
+      // 0 changed rows = finished in between by another request -> roll everything back
+      if (info.changes === 0) throw new HttpError(409, 'Already answered');
+    },
+  });
+
+  if (data.result.status !== 'retry') data.total = queries.totalOfDay.get(playerId, today, idsJson).total;
+  res.json(data);
 });
 
 // Today's progress of one player, so the game can continue after a page reload.
@@ -238,15 +270,17 @@ app.get('/api/progress', (req, res) => {
   const playerId = req.query.playerId;
   const player = requirePlayer(playerId);
   const today = game.todayString();
-  const rows = queries.playsOfDay.all(playerId, today);
+  const idsJson = dailyIdsJson(today);
+  const rows = queries.playsOfDay.all(playerId, today, idsJson);
   res.json({
     date: today,
     nickname: player.nickname,
-    total: queries.totalOfDay.get(playerId, today).total,
+    total: queries.totalOfDay.get(playerId, today, idsJson).total,
     plays: rows.map((row) => ({
       questionId: row.question_id,
       answered: row.answered_at !== null,
       answer: row.raw_answer,
+      attempts: row.attempts,
       ...toResult(row),
     })),
   });
@@ -255,7 +289,8 @@ app.get('/api/progress', (req, res) => {
 // Top 10 of today. Player ids are secret, so the list only says whether a row is "you".
 app.get('/api/leaderboard', (req, res) => {
   const me = typeof req.query.playerId === 'string' ? req.query.playerId : null;
-  const rows = queries.leaderboard.all(game.todayString(), 10);
+  const today = game.todayString();
+  const rows = queries.leaderboard.all(today, dailyIdsJson(today), 10);
   res.json(rows.map((row) => ({
     nickname: row.nickname,
     total: row.total,
@@ -265,7 +300,11 @@ app.get('/api/leaderboard', (req, res) => {
 
 app.get('/api/stats', (req, res) => {
   const today = game.todayString();
-  res.json({ date: today, ...queries.stats.get(today) });
+  res.json({
+    date: today,
+    ...queries.stats.get(today, dailyIdsJson(today)), // players, answers (finished plays only)
+    totalQuestions: game.allQuestionIds().length,       // size of the question pool
+  });
 });
 
 // Unknown /api/... route -> JSON 404 (not the HTML page).

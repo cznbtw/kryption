@@ -119,18 +119,32 @@ const queries = {
   getPlay: db.prepare(
     'SELECT * FROM plays WHERE player_id = ? AND play_date = ? AND question_id = ?'
   ),
-  // "answered_at IS NULL" guarantees a play can be answered only once.
+  // "answered_at IS NULL" guarantees a play can be finished only once.
   answerPlay: db.prepare(
     `UPDATE plays
         SET answered_at = ?, raw_answer = ?, canonical = ?, status = ?,
-            tier = ?, percent = ?, points = ?
+            tier = ?, percent = ?, points = ?, attempts = ?
       WHERE player_id = ? AND play_date = ? AND question_id = ? AND answered_at IS NULL`
   ),
+  // A wrong try: count it and remember it; the question stays open.
+  retryPlay: db.prepare(
+    `UPDATE plays SET attempts = attempts + 1, last_normalized = ?
+      WHERE player_id = ? AND play_date = ? AND question_id = ? AND answered_at IS NULL`
+  ),
+
+  // The queries below look only at today's set. The last "?" is the set as a JSON array;
+  // json_each() turns it into rows, so "IN (SELECT value FROM json_each(?))" means
+  // "question_id is one of today's 5 ids".
+  // "Finished" = answered_at IS NOT NULL (ok, timeout, or an old v1 'invalid' row).
   playsOfDay: db.prepare(
-    'SELECT * FROM plays WHERE player_id = ? AND play_date = ?'
+    `SELECT * FROM plays
+      WHERE player_id = ? AND play_date = ?
+        AND question_id IN (SELECT value FROM json_each(?))`
   ),
   totalOfDay: db.prepare(
-    'SELECT COALESCE(SUM(points), 0) AS total FROM plays WHERE player_id = ? AND play_date = ?'
+    `SELECT COALESCE(SUM(points), 0) AS total FROM plays
+      WHERE player_id = ? AND play_date = ? AND answered_at IS NOT NULL
+        AND question_id IN (SELECT value FROM json_each(?))`
   ),
 
   getVotes: db.prepare('SELECT answer, count FROM answer_votes WHERE question_id = ?'),
@@ -145,6 +159,7 @@ const queries = {
     `SELECT p.id AS player_id, p.nickname, SUM(pl.points) AS total
        FROM plays pl JOIN players p ON p.id = pl.player_id
       WHERE pl.play_date = ? AND pl.answered_at IS NOT NULL
+        AND pl.question_id IN (SELECT value FROM json_each(?))
       GROUP BY pl.player_id
       ORDER BY total DESC, MAX(pl.answered_at) ASC
       LIMIT ?`
@@ -155,8 +170,10 @@ const queries = {
   updateDailySet: db.prepare('UPDATE daily_sets SET question_ids = ? WHERE play_date = ?'),
 
   stats: db.prepare(
-    `SELECT COUNT(DISTINCT player_id) AS players, COUNT(answered_at) AS answers
-       FROM plays WHERE play_date = ?`
+    `SELECT COUNT(DISTINCT player_id) AS players, COUNT(*) AS answers
+       FROM plays
+      WHERE play_date = ? AND answered_at IS NOT NULL
+        AND question_id IN (SELECT value FROM json_each(?))`
   ),
 };
 
