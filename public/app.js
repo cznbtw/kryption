@@ -1,4 +1,4 @@
-// app.js — front end of Rare Answer (plain JavaScript, no framework).
+// app.js — front end of Kryption (plain JavaScript, no framework).
 // All text that comes from the server or the user is inserted with textContent,
 // never with innerHTML, so a nickname like "<script>" is shown as text and never executed.
 //
@@ -724,7 +724,7 @@ function resultText() {
   const squares = daily.questions
     .map((q) => SQUARES[(daily.results.get(q.id) || {}).tier] || '⬛')
     .join('');
-  return `Rare Answer ${state.daily.date} · ${daily.total} pts\n${squares}`;
+  return `Kryption ${state.daily.date} - ${daily.total} pts\n${squares}`;
 }
 
 // navigator.clipboard works only on HTTPS or localhost, and the browser may still refuse it.

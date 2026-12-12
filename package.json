@@ -1,5 +1,5 @@
 {
-  "name": "rare-answer",
+  "name": "kryption",
   "version": "1.0.0",
   "description": "Daily IT trivia game: the rarer your correct answer, the more points you get",
   "main": "server.js",

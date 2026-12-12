@@ -1,4 +1,4 @@
-# Rare Answer
+# Kryption
 
 A daily IT trivia web game. Every day all players get the same 5 prompts, such as "Name a Git command", with 20 seconds for each. Many answers are correct, and **the rarer your correct answer is among all players, the more points it gives.**
 
@@ -76,7 +76,7 @@ public/sound.js        all sounds, generated with the Web Audio API (global obje
 public/fx.js           canvas background effects for Rare and Legendary (global object FX)
 scripts/fx-e2e.js      Playwright browser test for sounds and effects (npm run test:e2e)
 ecosystem.config.js    PM2 config
-deploy/nginx.conf      Nginx reverse proxy example
+deploy/kryption.nginx.conf  Nginx reverse proxy example
 ```
 
 ## How it works
@@ -229,7 +229,7 @@ All queries with values are prepared statements with `?` parameters (see `db.js`
    { "id": "git", "text": "Name a Git command", "ko": "Git 명령어를 말해 보세요",
      "answers": [ { "name": "push", "seed": 20, "aliases": ["git push"] } ] }
    ```
-2. Restart the server: `pm2 restart rare-answer` (locally: stop and `npm start` again).
+2. Restart the server: `pm2 restart kryption` (locally: stop and `npm start` again).
 
 Rules:
 - `id` must be unique in the whole file and should never change (votes and plays refer to it).
@@ -311,7 +311,7 @@ affected by this setting; the mute button controls sound.
 ### 2. Push the code to GitHub (on your computer)
 Create an empty repository (private is fine) and push `main`:
 ```bash
-git remote add origin git@github.com:<you>/rare-answer.git
+git remote add origin git@github.com:cznbtw/kryption.git
 git push -u origin main
 ```
 For a private repo, on the server run `ssh-keygen -t ed25519` and add `~/.ssh/id_ed25519.pub` to the repo as a read-only **Deploy key** (GitHub → Settings → Deploy keys).
@@ -321,25 +321,25 @@ For a private repo, on the server run `ssh-keygen -t ed25519` and add `~/.ssh/id
 chmod 400 your-key.pem
 ssh -i your-key.pem ubuntu@<EC2_PUBLIC_IP>
 sudo apt update && sudo apt install -y git
-git clone <YOUR_REPO_URL> rare-answer && cd rare-answer
+git clone git@github.com:cznbtw/kryption.git ~/kryption && cd ~/kryption
 bash deploy/setup.sh
 ```
 `deploy/setup.sh` installs Node 22, Nginx, PM2 and sqlite3, adds 1 GB swap, installs dependencies without dev packages (no Playwright browser on the server), enables the Nginx config, starts the app with PM2 (and on every boot), and adds a nightly database backup. Then open `http://<EC2_PUBLIC_IP>/`.
 
-Useful: `pm2 status`, `pm2 logs rare-answer`, `pm2 restart rare-answer`.
+Useful: `pm2 status`, `pm2 logs kryption`, `pm2 restart kryption`.
 
 ### 4. Update after code changes
-Automatic: `deploy/autoupdate.sh` runs from cron every minute. When `origin/main` has new commits it runs `deploy/update.sh`, so a `git push` to `main` is live within about a minute. Log: `~/rare-answer/autoupdate.log`.
+Automatic: `deploy/autoupdate.sh` runs from cron every minute. When `origin/main` has new commits it runs `deploy/update.sh`, so a `git push` to `main` is live within about a minute. Log: `~/kryption/autoupdate.log`.
 
 Manual, if needed:
 ```bash
-cd ~/rare-answer && bash deploy/update.sh
+cd ~/kryption && bash deploy/update.sh
 ```
 
 ### 5. Backups
 `deploy/backup.sh` runs every night at 03:00 and writes `backups/game-YYYY-MM-DD.db` (kept 14 days). Copy one to your computer:
 ```bash
-scp -i your-key.pem ubuntu@<EC2_PUBLIC_IP>:rare-answer/backups/game-*.db .
+scp -i your-key.pem ubuntu@<EC2_PUBLIC_IP>:kryption/backups/game-*.db .
 ```
 These backups live on the same disk: terminating the instance deletes them too.
 
@@ -347,6 +347,42 @@ These backups live on the same disk: terminating the instance deletes them too.
 - Allocate an **Elastic IP** and associate it with the instance so the address survives a stop/start (free while attached to a running instance).
 - Set a **budget alert** (Billing → Budgets, e.g. $1) to catch any charge early.
 - HTTPS: point a domain at the IP, then `sudo apt install -y certbot python3-certbot-nginx && sudo certbot --nginx -d <your-domain>` and open port 443.
+
+### 7. Renaming on the server (AWS)
+
+The project was called "Rare Answer" (`rare-answer`) before Update 4. A server set up before that still has the folder `~/rare-answer`, the PM2 process `rare-answer`, the Nginx site `rare-answer` and the old Git remote. Steps to move it to the new name:
+
+**Order matters.** First merge the rename into `main` and push. Auto-deploy pulls the new code within a minute, but its restart step fails, because `deploy/update.sh` now restarts a process called `kryption` that does not exist yet. The old `rare-answer` process keeps serving the site, so nothing breaks. Then run the steps below. The site is down only for the few seconds between `pm2 delete` and `pm2 start`.
+
+```bash
+# 1. New remote. The repo is private and the server uses its SSH deploy key, so use the SSH URL
+#    (an https URL would ask for a password and auto-deploy would fail).
+cd ~/rare-answer
+git remote set-url origin git@github.com:cznbtw/kryption.git
+git fetch origin && git status          # should say "up to date with 'origin/main'"
+
+# 2. Rename the folder and the PM2 process.
+pm2 delete rare-answer
+cd ~ && mv ~/rare-answer ~/kryption && cd ~/kryption
+pm2 start ecosystem.config.js           # starts "kryption"; PM2 resolves server.js next to the config file, so no cwd is needed
+pm2 save
+
+# 3. Cron jobs point to the old folder: rewrite the paths.
+crontab -l | sed 's|/rare-answer/|/kryption/|g' | crontab -
+crontab -l
+
+# 4. Nginx: new site file, remove the old one.
+sudo cp deploy/kryption.nginx.conf /etc/nginx/sites-available/kryption
+sudo ln -sf /etc/nginx/sites-available/kryption /etc/nginx/sites-enabled/kryption
+sudo rm -f /etc/nginx/sites-enabled/rare-answer /etc/nginx/sites-available/rare-answer
+sudo nginx -t && sudo systemctl reload nginx
+
+# 5. Check.
+pm2 status                              # kryption: online
+curl -s http://127.0.0.1/api/daily | head -c 200
+```
+
+GitHub redirects the old URL `github.com/cznbtw/rare-answer` to the new one, so old clones keep working for now, but use `github.com/cznbtw/kryption` everywhere: the redirect stops if a new repository named `rare-answer` is ever created in the account. The database file `data/game.db` keeps its name, so all scores and votes move with the folder.
 
 ---
 

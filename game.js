@@ -118,6 +118,7 @@ function seededRandom(seed) {
 // with the date as the seed). The first 5 ids are the day's set; the rest are used as
 // replacements if a stored id disappears from questions.json.
 function shuffledIdsForDate(dateString) {
+  // The seed keeps the old product name on purpose: changing it would reshuffle every day's questions.
   const random = seededRandom(hashString('rare-answer:' + dateString));
   const list = allQuestionIds();
   for (let i = list.length - 1; i > 0; i--) {

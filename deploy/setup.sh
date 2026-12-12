@@ -18,8 +18,8 @@ fi
 
 npm ci --omit=dev
 
-sudo cp deploy/nginx.conf /etc/nginx/sites-available/rare-answer
-sudo ln -sf /etc/nginx/sites-available/rare-answer /etc/nginx/sites-enabled/rare-answer
+sudo cp deploy/kryption.nginx.conf /etc/nginx/sites-available/kryption
+sudo ln -sf /etc/nginx/sites-available/kryption /etc/nginx/sites-enabled/kryption
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
 

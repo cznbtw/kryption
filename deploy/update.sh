@@ -4,5 +4,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 git pull --ff-only
 npm ci --omit=dev
-pm2 restart rare-answer
-pm2 status rare-answer
+pm2 restart kryption
+pm2 status kryption

@@ -389,5 +389,5 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Rare Answer listening on http://localhost:${PORT} (game time zone ${game.GAME_TZ})`);
+  console.log(`Kryption listening on http://localhost:${PORT} (game time zone ${game.GAME_TZ})`);
 });

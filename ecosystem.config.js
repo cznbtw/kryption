@@ -5,7 +5,7 @@
 module.exports = {
   apps: [
     {
-      name: 'rare-answer',
+      name: 'kryption',
       script: 'server.js',
       // One instance only: SQLite file + in-memory rate limit live in one process.
       instances: 1,
@@ -15,7 +15,7 @@ module.exports = {
         NODE_ENV: 'production',
         PORT: 3000,
         GAME_TZ: 'Asia/Seoul',
-        // DB_PATH: '/home/ubuntu/rare-answer/data/game.db', // optional, default is data/game.db
+        // DB_PATH: '/home/ubuntu/kryption/data/game.db', // optional, default is data/game.db
       },
     },
   ],
