@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kryption tier lab</title>
+<!-- Tier lab: two concepts for the scoring block on the start page. Not part of the game (not in public/). -->
+<style>
+  @font-face { font-family: "Unbounded"; src: url(../public/fonts/unbounded.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
+  @font-face { font-family: "Martian Mono"; src: url(../public/fonts/martian-mono.woff2) format("woff2"); font-weight: 300 600; font-stretch: 75% 112.5%; font-display: swap; }
+  :root {
+    --bg: #0d1117; --surface: #161b22; --surface-2: #1f2630; --border: #30363d; --text: #e6edf3; --muted: #8b949e;
+    --tier-common: #8b949e; --tier-familiar: #58a6ff; --tier-uncommon: #3fb950; --tier-rare: #bc8cff; --tier-legendary: #e3b341;
+    --font-display: "Unbounded", sans-serif; --font-mono: "Martian Mono", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font: 400 13px/1.6 var(--font-mono); font-stretch: 87.5%; padding: 32px 12px 64px; }
+  .concept { max-width: 640px; margin: 0 auto 48px; padding: 28px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .lab-label { color: var(--muted); font-size: 12px; margin-bottom: 20px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tier-common { --c: var(--tier-common); } .tier-familiar { --c: var(--tier-familiar); } .tier-uncommon { --c: var(--tier-uncommon); }
+  .tier-rare { --c: var(--tier-rare); } .tier-legendary { --c: var(--tier-legendary); }
+
+  /* ================= A. Rarity ledger: one table, five rows ================= */
+  .ledger { width: 100%; border-collapse: collapse; }
+  .ledger caption { text-align: left; color: var(--muted); padding-bottom: 10px; }
+  .ledger thead th { color: var(--muted); font-weight: 400; font-size: 11px; text-align: left; padding: 0 0 6px; border-bottom: 1px solid var(--border); }
+  .ledger thead th:last-child { text-align: right; }
+  .ledger td, .ledger tbody th { padding: 12px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .ledger tbody tr:last-child > * { border-bottom: 0; }
+  /* Tier name: the rarer the tier, the heavier the letters (300 -> 900), like the wordmark in reverse. */
+  .ledger .name { width: 34%; text-align: left; font: 400 15px/1.2 var(--font-display); color: var(--c); }
+  .ledger .tier-common .name { font-weight: 300; } .ledger .tier-familiar .name { font-weight: 450; }
+  .ledger .tier-uncommon .name { font-weight: 600; } .ledger .tier-rare .name { font-weight: 750; } .ledger .tier-legendary .name { font-weight: 900; }
+  .ledger .share { padding-right: 16px; }
+  .ledger .share-text { display: block; color: var(--muted); font-size: 12px; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  /* Scale: a 0-30 % track. The fill shows how big a slice of all answers the tier can be. */
+  .ledger .scale { display: block; position: relative; height: 4px; background: var(--surface-2); }
+  .ledger .scale i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); min-width: 3px; background: var(--c); }
+  .ledger .tier-common .scale i { background: linear-gradient(90deg, var(--c) 85%, transparent); } /* 25 % and more: runs off the scale */
+  .ledger .pts { width: 18%; text-align: right; font: 700 26px/1 var(--font-display); color: var(--c); font-variant-numeric: tabular-nums; }
+  .ledger .pts small { font: 400 11px var(--font-mono); color: var(--muted); margin-left: 4px; }
+  .ledger .tier-legendary .pts span {
+    background: linear-gradient(100deg, #b8862a 20%, #fff1c2 45%, #e3b341 60%, #b8862a 80%) 0 0 / 250% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: shimmer 3.2s linear infinite;
+  }
+  @media (max-width: 480px) {
+    .ledger .name { font-size: 13px; width: 36%; }
+    .ledger .pts { font-size: 20px; }
+    .ledger .share { padding-right: 10px; }
+  }
+
+  /* ================= B. Specimen tickets: the finish escalates with rarity ================= */
+  .tickets-title { color: var(--muted); margin-bottom: 12px; }
+  .tickets { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; align-items: end; }
+  .ticket { display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: 14px 12px 12px; color: var(--c); }
+  /* Height grows with rarity: rarer tickets stand taller. */
+  .ticket.tier-common { min-height: 132px; } .ticket.tier-familiar { min-height: 144px; } .ticket.tier-uncommon { min-height: 156px; }
+  .ticket.tier-rare { min-height: 168px; } .ticket.tier-legendary { min-height: 184px; }
+  .ticket .pts { font: 800 30px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+  .ticket .name { font: 600 12px/1.2 var(--font-display); letter-spacing: 0.01em; }
+  .ticket .share { display: block; margin-top: 4px; font: 400 11px/1.3 var(--font-mono); font-stretch: 87.5%; color: var(--muted); font-variant-numeric: tabular-nums; }
+  /* Finishes */
+  .ticket.tier-common { background: var(--surface-2); }                                     /* flat, plain */
+  .ticket.tier-familiar { border: 1px solid var(--c); }                                     /* thin outline */
+  .ticket.tier-uncommon { border: 4px double var(--c); padding: 11px 9px 9px; }             /* double rule */
+  .ticket.tier-rare {                                                                         /* hatched */
+    border: 1px solid var(--c);
+    background: repeating-linear-gradient(135deg, rgba(188, 140, 255, 0.16) 0 2px, transparent 2px 7px);
+  }
+  .ticket.tier-legendary {                                                                    /* gold foil */
+    color: #1b1405;
+    background: linear-gradient(115deg, #a8761f 0%, #e3b341 30%, #fff0bd 45%, #e3b341 60%, #9c6b17 100%) 0 0 / 250% 100%;
+    animation: shimmer 4s linear infinite;
+    box-shadow: 0 0 22px rgba(227, 179, 65, 0.35);
+  }
+  .ticket.tier-legendary .share { color: #3a2a08; }
+  @media (max-width: 480px) {
+    .tickets { grid-template-columns: 1fr; gap: 6px; }
+    .ticket { min-height: 0 !important; flex-direction: row-reverse; align-items: center; padding: 10px 12px; }
+    .ticket.tier-uncommon { padding: 7px 9px; }
+    .ticket .pts { font-size: 22px; }
+    /* On a phone, width grows with rarity instead of height */
+    .ticket.tier-common { width: 84%; } .ticket.tier-familiar { width: 88%; } .ticket.tier-uncommon { width: 92%; } .ticket.tier-rare { width: 96%; }
+  }
+
+  @keyframes shimmer { to { background-position: -250% 0; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+
+<section class="concept" id="concept-a">
+  <p class="lab-label">A · Rarity ledger</p>
+  <table class="ledger">
+    <caption>Points for a correct answer</caption>
+    <thead><tr><th scope="col">Tier</th><th scope="col">Players who gave it</th><th scope="col">Points</th></tr></thead>
+    <tbody>
+      <tr class="tier-common"><th scope="row" class="name">Common</th><td class="share"><span class="share-text">25% or more</span><span class="scale" aria-hidden="true"><i style="--w: 100%"></i></span></td><td class="pts"><span>10</span><small>pts</small></td></tr>
+      <tr class="tier-familiar"><th scope="row" class="name">Familiar</th><td class="share"><span class="share-text">10–25%</span><span class="scale" aria-hidden="true"><i style="--w: 83%"></i></span></td><td class="pts"><span>30</span><small>pts</small></td></tr>
+      <tr class="tier-uncommon"><th scope="row" class="name">Uncommon</th><td class="share"><span class="share-text">4–10%</span><span class="scale" aria-hidden="true"><i style="--w: 33%"></i></span></td><td class="pts"><span>50</span><small>pts</small></td></tr>
+      <tr class="tier-rare"><th scope="row" class="name">Rare</th><td class="share"><span class="share-text">1–4%</span><span class="scale" aria-hidden="true"><i style="--w: 13%"></i></span></td><td class="pts"><span>80</span><small>pts</small></td></tr>
+      <tr class="tier-legendary"><th scope="row" class="name">Legendary</th><td class="share"><span class="share-text">under 1%</span><span class="scale" aria-hidden="true"><i style="--w: 3%"></i></span></td><td class="pts"><span>100</span><small>pts</small></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="concept" id="concept-b">
+  <p class="lab-label">B · Specimen tickets</p>
+  <p class="tickets-title" id="tickets-title">Points for a correct answer</p>
+  <ol class="tickets" aria-labelledby="tickets-title">
+    <li class="ticket tier-common"><span class="pts">10<span class="sr-only"> points,</span></span><span class="name">Common<span class="share">25% or more</span></span></li>
+    <li class="ticket tier-familiar"><span class="pts">30<span class="sr-only"> points,</span></span><span class="name">Familiar<span class="share">10–25%</span></span></li>
+    <li class="ticket tier-uncommon"><span class="pts">50<span class="sr-only"> points,</span></span><span class="name">Uncommon<span class="share">4–10%</span></span></li>
+    <li class="ticket tier-rare"><span class="pts">80<span class="sr-only"> points,</span></span><span class="name">Rare<span class="share">1–4%</span></span></li>
+    <li class="ticket tier-legendary"><span class="pts">100<span class="sr-only"> points,</span></span><span class="name">Legendary<span class="share">under 1%</span></span></li>
+  </ol>
+</section>
+
+</body>
+</html>
