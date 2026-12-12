@@ -359,6 +359,73 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   margin-top: 24px;
 }
 
+/* ---------- Retry area: wrong tries and "did you mean" ---------- */
+
+.retry-area { margin-top: 10px; }
+
+.retry-msg {
+  color: var(--danger);
+  font: 600 14px var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.suggest-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font: 14px var(--mono);
+}
+.suggest-text { color: var(--text); font-weight: 600; }
+
+.btn-small {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.tries-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.attempt-label {
+  color: var(--muted);
+  font: 12px var(--mono);
+  margin-right: 4px;
+}
+.tries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.try-chip {
+  padding: 2px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font: 12px var(--mono);
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Wrong answer: shake the input for 300 ms */
+.shake { animation: shake 0.3s ease-in-out; }
+@keyframes shake {
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+
 /* ---------- Feedback panel ---------- */
 
 .feedback {

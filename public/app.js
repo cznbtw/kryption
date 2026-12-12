@@ -16,9 +16,16 @@ const state = {
   deadline: 0,            // performance.now() value when time is over
   timerId: null,
   countdownId: null,
-  sending: false,
+  sending: false,         // a request for this question is on its way
+  open: false,            // the current question still accepts answers
+  timeUp: false,          // the client timer reached 0
+  locked: false,          // too many wrong tries (HTTP 429): wait for the timer
+  tries: [],              // last wrong tries of this question, shown as chips
+  suggestion: null,       // "did you mean" text currently offered, or null
+  lastTyped: '',          // input value when the suggestion was offered
 };
 
+// Squares for "Copy result"; a question without a tier (timeout) becomes ⬛.
 const SQUARES = {
   Common: '⬜', Familiar: '🟦', Uncommon: '🟩', Rare: '🟪', Legendary: '🟨',
 };
@@ -199,7 +206,7 @@ async function nextQuestion() {
   $('feedback').hidden = true;
   $('answer-form').hidden = false;
   $('timer').classList.remove('is-stopped');
-  showError($('answer-error'), '');
+  resetRetryArea();
   const input = $('answer');
   input.value = '';
   setFormEnabled(true);
@@ -208,6 +215,7 @@ async function nextQuestion() {
   try {
     // The server remembers when we started; on reload it returns the time that is left.
     const start = await api('/api/question/start', { playerId: state.playerId, questionId: question.id });
+    showAttempts(start.attempts);
     startTimer(start.secondsLeft);
     input.focus();
   } catch (err) {
@@ -236,6 +244,7 @@ function startTimer(secondsLeft) {
     renderTimer(left);
     if (left <= 0) {
       stopTimer();
+      state.timeUp = true;
       submitAnswer(); // time is over: send whatever is typed (maybe empty)
     }
   };
@@ -264,22 +273,40 @@ function renderTimer(left) {
   }
 }
 
-// ---------- Answer + feedback ----------
+// ---------- Answer, retry and "did you mean" ----------
 
 $('answer-form').addEventListener('submit', (event) => {
   event.preventDefault(); // Enter in the input also lands here
-  submitAnswer();
+  // Enter again on the same text while a suggestion is shown = accept the suggestion.
+  if (state.suggestion && $('answer').value === state.lastTyped) {
+    submitAnswer(state.suggestion);
+  } else {
+    submitAnswer();
+  }
 });
 
-async function submitAnswer() {
-  if (state.sending) return; // avoid double submit (Enter + timer at the same moment)
+$('suggest-btn').addEventListener('click', () => {
+  if (state.suggestion) submitAnswer(state.suggestion);
+});
+
+// Typing something new hides the old suggestion.
+$('answer').addEventListener('input', () => {
+  if (state.suggestion && $('answer').value !== state.lastTyped) showSuggestion(null);
+});
+
+// text = the answer to send; without it the content of the input is sent.
+async function submitAnswer(text) {
+  if (state.sending || !state.open) return; // one request at a time
+  const answer = text !== undefined ? text : $('answer').value;
+  // An empty Enter does nothing while time is left (the server would count it as a timeout).
+  if (answer.trim() === '' && !state.timeUp) return;
+
   state.sending = true;
-  stopTimer();
+  let retried = false; // true if the server said "retry" (question still open)
   setFormEnabled(false);
   showError($('answer-error'), '');
 
   const question = state.daily.questions[state.index];
-  const answer = $('answer').value;
   try {
     let data;
     try {
@@ -288,22 +315,102 @@ async function submitAnswer() {
       if (err.status !== 409 || !err.data.result) throw err;
       data = err.data; // already answered before: the server sends the saved result
     }
-    saveResult(question.id, data.result, answer.trim());
-    state.total = data.total;
-    $('score-label').textContent = `score: ${state.total}`;
-    showFeedback(data.result, data.top, answer.trim());
+    if (data.result.status === 'retry') {
+      retried = true;
+      showRetry(answer.trim(), data);
+    } else {
+      // Finished: ok or timeout.
+      state.open = false;
+      stopTimer();
+      saveResult(question.id, data.result, answer.trim());
+      state.total = data.total;
+      $('score-label').textContent = `score: ${state.total}`;
+      showFeedback(data.result, data.top);
+    }
   } catch (err) {
-    // Network or server problem: let the player try again (the server still checks the time).
-    showError($('answer-error'), err.message + ' — press Enter to retry');
-    setFormEnabled(true);
-    $('answer').focus();
+    if (err.status === 429) {
+      state.locked = true; // too many wrong tries: the timer keeps running, then it is a timeout
+      showError($('answer-error'), err.message);
+    } else {
+      // Network or server problem: let the player try again (the server still checks the time).
+      showError($('answer-error'), err.message + ' — press Enter to retry');
+    }
   } finally {
     state.sending = false;
+    if (state.open) {
+      if (state.timeUp && retried) {
+        // Time is over and the last text was not recognized: close the question.
+        submitAnswer('');
+      } else if (!state.locked) {
+        setFormEnabled(true);
+        $('answer').focus();
+        $('answer').select(); // easy to type over the wrong answer
+      }
+    }
   }
 }
 
-function showFeedback(result, top, typed) {
+function showRetry(typed, data) {
+  shake($('answer-field'));
+  const line = $('retry-msg');
+  line.textContent = `command not found: ${typed}`;
+  line.hidden = false;
+  showAttempts(data.attempts);
+  if (!data.result.repeat) addTry(typed);
+  showSuggestion(data.result.suggestion);
+}
+
+// "attempt N" = the number of the try the player is on now.
+function showAttempts(attempts) {
+  const label = $('attempt-label');
+  label.hidden = !attempts;
+  label.textContent = `attempt ${attempts + 1}`;
+}
+
+// Keep the last 5 wrong tries as small chips: "✗ pusj"
+function addTry(typed) {
+  state.tries.push(typed);
+  if (state.tries.length > 5) state.tries.shift();
+  const list = $('tries');
+  list.replaceChildren();
+  for (const text of state.tries) {
+    const li = document.createElement('li');
+    li.className = 'try-chip';
+    li.textContent = '✗ ' + text;
+    list.append(li);
+  }
+}
+
+function showSuggestion(suggestion) {
+  state.suggestion = suggestion;
+  state.lastTyped = $('answer').value;
+  $('suggest-line').hidden = !suggestion;
+  $('suggest-text').textContent = suggestion || '';
+}
+
+function resetRetryArea() {
+  $('retry-area').hidden = false;
+  state.open = true;
+  state.timeUp = false;
+  state.locked = false;
+  state.tries = [];
+  $('tries').replaceChildren();
+  $('retry-msg').hidden = true;
+  showAttempts(0);
+  showSuggestion(null);
+  showError($('answer-error'), '');
+}
+
+// Restart the CSS shake animation: remove the class, force a layout (offsetWidth), add it again.
+function shake(element) {
+  element.classList.remove('shake');
+  void element.offsetWidth;
+  element.classList.add('shake');
+}
+
+function showFeedback(result, top) {
   $('answer-form').hidden = true;
+  $('retry-area').hidden = true; // wrong tries and the old suggestion are not needed any more
   $('timer').classList.add('is-stopped'); // freeze the timer look while feedback is shown
   const feedback = $('feedback');
   feedback.hidden = false;
@@ -318,9 +425,8 @@ function showFeedback(result, top, typed) {
     $('fb-points').textContent = `+${result.points} pts`;
     $('fb-percent').textContent = `${formatPercent(result.percent)} of players said this`;
   } else {
-    $('fb-error').textContent = result.status === 'invalid'
-      ? `command not found: ${typed}`
-      : 'process timed out';
+    // 'timeout', or 'invalid' from an old v1 database row: both give no points
+    $('fb-error').textContent = result.status === 'timeout' ? 'process timed out' : 'no points';
     $('fb-points').textContent = '+0 pts';
     $('fb-percent').textContent = '';
   }
@@ -397,7 +503,7 @@ async function showEnd() {
     const detail = document.createElement('span');
     detail.className = 'summary-detail';
     const label = r.status === 'ok' ? r.canonical : (r.answer || '—');
-    const tier = r.status === 'ok' ? r.tier : r.status;
+    const tier = r.status === 'ok' ? r.tier : (r.status === 'timeout' ? 'timeout' : 'no points');
     detail.textContent = `→ ${label} · ${tier} · ${r.points} pts`;
     li.append(prompt, detail);
     summary.append(li);

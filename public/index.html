@@ -79,14 +79,26 @@
         </div>
 
         <form id="answer-form" class="answer-form" autocomplete="off">
-          <div class="field">
+          <div class="field" id="answer-field">
             <label for="answer" class="field-prefix accent" aria-hidden="true">&gt;</label>
             <input id="answer" name="answer" type="text" aria-label="Your answer" maxlength="60" autocapitalize="off"
                    spellcheck="false" enterkeyhint="send" placeholder="type your answer">
           </div>
           <button id="answer-btn" type="submit" class="btn btn-primary">submit ⏎</button>
         </form>
-        <p id="answer-error" class="error-line" role="alert" hidden></p>
+        <!-- Retry area: wrong tries, "did you mean" and errors. Screen readers announce changes. -->
+        <div id="retry-area" class="retry-area" aria-live="polite">
+          <p id="retry-msg" class="retry-msg" hidden></p>
+          <p id="suggest-line" class="suggest-line" hidden>
+            did you mean: <span id="suggest-text" class="suggest-text"></span> ?
+            <button id="suggest-btn" type="button" class="btn btn-primary btn-small">yes ↵</button>
+          </p>
+          <div class="tries-row">
+            <span id="attempt-label" class="attempt-label" hidden></span>
+            <ul id="tries" class="tries" aria-label="Wrong tries"></ul>
+          </div>
+          <p id="answer-error" class="error-line" hidden></p>
+        </div>
 
         <section id="feedback" class="feedback" hidden aria-live="polite">
           <div id="fb-valid" class="fb-valid">
