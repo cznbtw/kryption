@@ -164,6 +164,24 @@ const queries = {
       ORDER BY total DESC, MAX(pl.answered_at) ASC
       LIMIT ?`
   ),
+  // ----- practice -----
+  // OR REPLACE: a new practice question replaces the open one (one row per player).
+  startPractice: db.prepare(
+    `INSERT OR REPLACE INTO practice_active (player_id, question_id, started_at, attempts, last_normalized)
+     VALUES (?, ?, ?, 0, NULL)`
+  ),
+  getPracticeActive: db.prepare('SELECT * FROM practice_active WHERE player_id = ?'),
+  retryPractice: db.prepare(
+    `UPDATE practice_active SET attempts = attempts + 1, last_normalized = ?
+      WHERE player_id = ? AND question_id = ?`
+  ),
+  finishPractice: db.prepare('DELETE FROM practice_active WHERE player_id = ? AND question_id = ?'),
+  insertPracticePlay: db.prepare(
+    `INSERT INTO practice_plays
+       (player_id, question_id, status, canonical, tier, percent, points, attempts, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ),
+
   getDailySet: db.prepare('SELECT question_ids FROM daily_sets WHERE play_date = ?'),
   // OR IGNORE: if two requests race on the first call of the day, the first one wins.
   insertDailySet: db.prepare('INSERT OR IGNORE INTO daily_sets (play_date, question_ids) VALUES (?, ?)'),

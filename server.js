@@ -265,6 +265,68 @@ app.post('/api/answer', (req, res) => {
   res.json(data);
 });
 
+// ---------- Practice: unlimited, random questions, no votes, no leaderboard ----------
+
+// Give the player ONE random question and start its timer on the server.
+// "exclude" = ids already seen in this browser session, so questions do not repeat.
+app.post('/api/practice/question', (req, res) => {
+  const { playerId } = req.body || {};
+  requirePlayer(playerId);
+  const exclude = (req.body && req.body.exclude) || [];
+  if (!Array.isArray(exclude) || exclude.length > 100 || !exclude.every((id) => typeof id === 'string')) {
+    throw new HttpError(400, 'exclude must be an array of question ids');
+  }
+
+  const all = game.allQuestionIds();
+  let candidates = all.filter((id) => !exclude.includes(id));
+  if (candidates.length === 0) candidates = all; // everything seen: start over with the whole pool
+  // crypto.randomInt = cryptographically strong random number in [0, length)
+  const question = game.getQuestion(candidates[crypto.randomInt(candidates.length)]);
+
+  queries.startPractice.run(playerId, question.id, Date.now()); // replaces an older open question
+  res.json({
+    id: question.id,
+    text: question.text,
+    ko: question.ko,
+    secondsPerQuestion: game.SECONDS_PER_QUESTION,
+  });
+});
+
+// Practice answer: same rules as /api/answer, but the result goes to practice_plays
+// and NO vote is added (so practice cannot change the rarity of answers).
+app.post('/api/practice/answer', (req, res) => {
+  const { playerId, questionId } = req.body || {};
+  requirePlayer(playerId);
+  if (typeof questionId !== 'string' || questionId.length > 50) {
+    throw new HttpError(400, 'questionId must be a string');
+  }
+  const answer = readAnswer(req.body);
+
+  const active = queries.getPracticeActive.get(playerId);
+  if (!active || active.question_id !== questionId) {
+    throw new HttpError(404, 'No open practice question with this id');
+  }
+  const question = game.getQuestion(questionId);
+  if (!question) throw new HttpError(404, 'Question no longer exists');
+
+  const now = Date.now();
+  const open = { startedAt: active.started_at, attempts: active.attempts, lastNormalized: active.last_normalized };
+  const data = handleAnswer(question, open, answer, now, {
+    saveRetry: (normalized) => queries.retryPractice.run(normalized, playerId, questionId),
+    saveFinished: (result, attempts) => {
+      // Close the open question first; 0 rows = already finished by another request.
+      if (queries.finishPractice.run(playerId, questionId).changes === 0) {
+        throw new HttpError(409, 'Already answered');
+      }
+      queries.insertPracticePlay.run(
+        playerId, questionId, result.status, result.canonical, result.tier, result.percent,
+        result.points, attempts, now
+      );
+    },
+  });
+  res.json(data);
+});
+
 // Today's progress of one player, so the game can continue after a page reload.
 app.get('/api/progress', (req, res) => {
   const playerId = req.query.playerId;
