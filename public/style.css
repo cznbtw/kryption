@@ -522,6 +522,13 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   from { box-shadow: 0 0 4px rgba(227, 179, 65, 0.25); }
   to   { box-shadow: 0 0 18px rgba(227, 179, 65, 0.6); }
 }
+/* While the Legendary background effect plays (fx.js adds .fx-legendary to <body>),
+   the badge pulses with a stronger golden glow. */
+.fx-legendary .tier-legendary .tier-badge { animation: legendary-pulse 0.5s ease-in-out infinite alternate; }
+@keyframes legendary-pulse {
+  from { box-shadow: 0 0 6px rgba(227, 179, 65, 0.4); transform: scale(1); }
+  to   { box-shadow: 0 0 28px rgba(227, 179, 65, 0.9), 0 0 60px rgba(227, 179, 65, 0.35); transform: scale(1.05); }
+}
 
 .fb-canonical {
   margin-top: 12px;
@@ -683,5 +690,8 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   /* Result panel and squares still fade in, without sliding or scaling */
   .feedback, .square { animation: fade-in 0.2s ease-out both !important; }
   .square { animation-delay: 0s !important; }
+  /* No canvas effect and no pulsing: Rare and Legendary get a static glow on the badge instead */
+  .tier-rare .tier-badge { box-shadow: 0 0 16px rgba(188, 140, 255, 0.55); }
+  .tier-legendary .tier-badge { box-shadow: 0 0 20px rgba(227, 179, 65, 0.7); }
 }
 @keyframes fade-in { from { opacity: 0; } }

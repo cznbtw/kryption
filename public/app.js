@@ -70,6 +70,7 @@ async function api(url, body) {
 // ---------- Small helpers ----------
 
 function showScreen(name) {
+  FX.stop(); // a background effect never continues on another screen
   for (const id of ['screen-start', 'screen-game', 'screen-end']) {
     $(id).hidden = id !== 'screen-' + name;
   }
@@ -302,6 +303,7 @@ async function loadNextQuestion() {
 }
 
 async function nextQuestion() {
+  FX.stop(); // "next" / "finish" ends the effect of the previous answer
   stopTimer();
   $('mode-badge').hidden = state.mode !== 'practice';
   $('feedback').hidden = true;
@@ -561,8 +563,12 @@ function showFeedback(result, top) {
   feedback.className = 'feedback ' + tierClass(result.tier);
 
   const isValid = result.status === 'ok';
-  if (isValid) Sound.tier(result.tier);
-  else Sound.timeout();
+  if (isValid) {
+    Sound.tier(result.tier);
+    FX.play(result.tier); // Rare and Legendary only; other tiers have no background effect
+  } else {
+    Sound.timeout();
+  }
   $('fb-valid').hidden = !isValid;
   $('fb-error').hidden = isValid;
   if (isValid) {
