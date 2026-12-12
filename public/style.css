@@ -1,5 +1,54 @@
-/* style.css — "terminal / code editor" theme. Mobile first: base styles are for phones,
+/* style.css — Kryption. Mobile first: base styles are for phones,
    the @media (min-width: 520px) block adds the desktop layout. */
+
+/* ---------- Fonts (self-hosted, built by scripts/build-fonts.py, licenses in public/fonts/) ---------- */
+
+/* Display: Unbounded, a wide geometric sans (variable weight 300-900). */
+@font-face {
+  font-family: "Unbounded";
+  src: url("fonts/unbounded.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+/* Text and data: Martian Mono, a monospace with a width axis (75%-112.5%). */
+@font-face {
+  font-family: "Martian Mono";
+  src: url("fonts/martian-mono.woff2") format("woff2");
+  font-weight: 300 600;
+  font-stretch: 75% 112.5%;
+  font-display: swap;
+}
+/* Korean: a small Pretendard subset with only the Hangul the game uses. */
+@font-face {
+  font-family: "Kryption Hangul";
+  src: url("fonts/hangul-400.woff2") format("woff2");
+  font-weight: 400;
+  size-adjust: 106%; /* Hangul looks a bit small next to the wide Latin fonts */
+  font-display: swap;
+}
+@font-face {
+  font-family: "Kryption Hangul";
+  src: url("fonts/hangul-600.woff2") format("woff2");
+  font-weight: 500 900;
+  size-adjust: 106%;
+  font-display: swap;
+}
+/* Fallbacks shown for a moment while the real fonts load. size-adjust makes them as wide
+   as the real fonts, so the text does not jump when the swap happens. */
+@font-face {
+  font-family: "Martian Mono Fallback";
+  src: local("Menlo"), local("Consolas"), local("Courier New");
+  size-adjust: 108%;
+  ascent-override: 93%;
+  descent-override: 19%;
+}
+@font-face {
+  font-family: "Unbounded Fallback";
+  src: local("Arial Black"), local("Arial Bold"), local("Helvetica Neue Bold");
+  size-adjust: 112%;
+  ascent-override: 89%;
+  descent-override: 22%;
+}
 
 :root {
   --bg: #0d1117;
@@ -17,8 +66,38 @@
   --tier-rare: #bc8cff;
   --tier-legendary: #e3b341;
 
-  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  /* Font roles. The Latin font comes first, so Hangul falls through to the Korean subset,
+     then to the system Korean fonts for any other character (for example in nicknames). */
+  --font-korean: "Kryption Hangul", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-display: "Unbounded", "Unbounded Fallback", var(--font-korean);
+  --font-text: "Martian Mono", "Martian Mono Fallback", var(--font-korean);
+  --font-mono: "Martian Mono", "Martian Mono Fallback", var(--font-korean);
+  --text-width: 87.5%;   /* Martian Mono width for running text; numbers use 100% */
+
+  /* Type scale (rem). Sizes step by about 1.2, display sizes grow with the screen. */
+  --fs-xs: 0.6875rem;    /* 11px: badges */
+  --fs-sm: 0.75rem;      /* 12px: hints, captions */
+  --fs-base: 0.8125rem;  /* 13px: body text (Martian Mono is wide, so 13px reads like 15px) */
+  --fs-md: 0.9375rem;    /* 15px: inputs, buttons, list text */
+  --fs-lg: 1.125rem;     /* 18px: small headings, points */
+  --fs-xl: 1.5rem;       /* 24px: canonical answer */
+  --fs-prompt: clamp(1.25rem, 5.6vw, 1.625rem);  /* 20-26px */
+  --fs-logo: clamp(2.125rem, 11vw, 3rem);         /* 34-48px */
+  --fs-timer: 1.75rem;                            /* 28px */
+  --fs-total: clamp(3.25rem, 17vw, 5rem);         /* 52-80px */
+
+  --fw-light: 300;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 700;
+  --fw-black: 900;
+
+  --lh-tight: 1.05;
+  --lh-snug: 1.3;
+  --lh-body: 1.6;
+
+  --track-tight: -0.02em;
+  --track-wide: 0.04em;
   --radius: 8px;
 }
 
@@ -48,14 +127,18 @@ body {
     radial-gradient(ellipse at top, rgba(63, 185, 80, 0.07), transparent 60%),
     var(--bg);
   color: var(--text);
-  font: 0.9375rem/1.5 var(--sans);
+  font: var(--fw-regular) var(--fs-base) / var(--lh-body) var(--font-text);
+  font-stretch: var(--text-width);
 }
+
+/* Numbers that change (score, timer, counts) keep a fixed width per digit. */
+.num, .timer-seconds, .end-total, .countdown, .chart-value, #score-label, #progress-label { font-variant-numeric: tabular-nums; }
 
 h1, h2, h3, p, ol, ul { margin: 0; }
 
 .accent { color: var(--accent); }
 .muted { color: var(--muted); }
-.small { font-size: 0.8125rem; }
+.small { font-size: var(--fs-sm); }
 
 /* Visible keyboard focus everywhere */
 :focus-visible {
@@ -117,7 +200,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   left: 50%;
   transform: translateX(-50%);
   color: var(--muted);
-  font: 0.75rem var(--mono);
+  font: var(--fs-sm) var(--font-mono);
   white-space: nowrap;
 }
 
@@ -129,7 +212,8 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   border: 1px solid transparent;
   border-radius: 4px;
   color: var(--muted);
-  font: 0.75rem var(--mono);
+  font: var(--fs-sm) var(--font-mono);
+  font-stretch: var(--text-width);
   cursor: pointer;
 }
 .sound-btn[aria-pressed="false"] { color: #7d8590; text-decoration: line-through; }
@@ -142,7 +226,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .section-title {
   margin: 28px 0 10px;
   color: var(--muted);
-  font: 600 0.75rem var(--mono);
+  font: var(--fw-medium) var(--fs-sm) var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -167,11 +251,11 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .field-prefix {
   padding-left: 14px;
   color: var(--muted);
-  font: 600 0.9375rem var(--mono);
+  font: var(--fw-medium) var(--fs-md) var(--font-mono);
   white-space: nowrap;
   user-select: none;
 }
-.field-prefix.accent { color: var(--accent); font-size: 1.125rem; }
+.field-prefix.accent { color: var(--accent); font-size: var(--fs-lg); }
 
 .field input {
   flex: 1;
@@ -181,7 +265,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   background: transparent;
   border: 0;
   color: var(--text);
-  font: 1rem var(--mono); /* 1rem stops iOS from zooming into the field */
+  font: 1rem var(--font-mono); /* 1rem (16px) stops iOS from zooming into the field */
 }
 .field input:focus { outline: none; }
 .field input::placeholder { color: #7d8590; }
@@ -195,7 +279,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
-  font: 600 0.9375rem var(--mono);
+  font: var(--fw-medium) var(--fs-md) var(--font-mono);
   cursor: pointer;
   transition: border-color 0.15s, filter 0.15s, transform 0.05s;
 }
@@ -217,7 +301,8 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   background: none;
   border: 0;
   color: var(--accent-2);
-  font: 0.8125rem var(--sans);
+  font: var(--fs-base) var(--font-text);
+  font-stretch: var(--text-width);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -225,7 +310,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .error-line {
   margin-top: 10px;
   color: var(--danger);
-  font: 0.875rem var(--mono);
+  font-size: var(--fs-base);
 }
 .error-line::before { content: "error: "; }
 
@@ -233,27 +318,24 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 
 /* ---------- Start screen ---------- */
 
+/* Wordmark: each letter is lighter than the one before, from K (900) to n (330).
+   The name itself gets "rarer" as you read it, which is the idea of the game. */
 .logo {
-  font: 800 clamp(28px, 9vw, 40px) / 1.1 var(--mono);
-  letter-spacing: -0.02em;
+  font: var(--fw-black) var(--fs-logo) / var(--lh-tight) var(--font-display);
+  letter-spacing: 0.01em;
 }
-
-/* Blinking block cursor after the logo */
-.cursor {
-  display: inline-block;
-  width: 0.55em;
-  height: 0.95em;
-  margin-left: 4px;
-  vertical-align: -0.1em;
-  background: var(--accent);
-  animation: blink 1.1s steps(1) infinite;
-}
-@keyframes blink { 50% { opacity: 0; } }
+.wordmark span:nth-child(1) { font-weight: 900; }
+.wordmark span:nth-child(2) { font-weight: 840; }
+.wordmark span:nth-child(3) { font-weight: 770; }
+.wordmark span:nth-child(4) { font-weight: 700; }
+.wordmark span:nth-child(5) { font-weight: 620; }
+.wordmark span:nth-child(6) { font-weight: 530; }
+.wordmark span:nth-child(7) { font-weight: 430; }
+.wordmark span:nth-child(8) { font-weight: 330; }
 
 .comment {
-  margin-top: 12px;
+  margin-top: 14px;
   color: var(--muted);
-  font: 0.875rem var(--mono);
 }
 
 .tier-legend {
@@ -273,9 +355,9 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 999px;
-  font: 0.75rem var(--mono);
+  font-size: var(--fs-sm);
 }
-.chip b { color: var(--tier-ink); font-weight: 600; }
+.chip b { color: var(--tier-ink); font-weight: var(--fw-medium); }
 .chip-dot {
   width: 8px; height: 8px;
   border-radius: 50%;
@@ -285,7 +367,6 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .stats {
   margin-top: 18px;
   color: var(--muted);
-  font: 0.8125rem var(--mono);
 }
 
 .start-form {
@@ -304,7 +385,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .mode .btn { width: 100%; }
 .mode-desc {
   color: var(--muted);
-  font: 0.75rem var(--mono);
+  font-size: var(--fs-sm);
 }
 
 /* Secondary mode button: outlined in accent-2 */
@@ -319,7 +400,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .notice {
   margin-top: 14px;
   color: var(--muted);
-  font: 0.75rem/1.6 var(--mono);
+  font-size: var(--fs-sm);
 }
 
 /* ---------- Leaderboard table ---------- */
@@ -327,7 +408,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .board-table {
   width: 100%;
   border-collapse: collapse;
-  font: 0.875rem var(--mono);
+  font-size: var(--fs-base);
 }
 .board-table td {
   padding: 8px 6px;
@@ -336,9 +417,9 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .board-table tr:last-child td { border-bottom: 0; }
 .board-table .rank { width: 3.5ch; color: var(--muted); }
 .board-table .name { overflow-wrap: anywhere; }
-.board-table .num { text-align: right; color: var(--accent); font-weight: 600; }
+.board-table .num { text-align: right; color: var(--accent); font-weight: var(--fw-medium); font-stretch: 100%; }
 .board-table tr.is-me td { background: rgba(88, 166, 255, 0.1); }
-.board-table tr.is-me .name { color: var(--accent-2); font-weight: 600; }
+.board-table tr.is-me .name { color: var(--accent-2); font-weight: var(--fw-medium); }
 .board-table tr.is-me .name::after { content: "  ← you"; color: var(--muted); font-weight: 400; }
 
 /* ---------- Game screen ---------- */
@@ -349,7 +430,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   border: 1px solid var(--accent-2);
   border-radius: 4px;
   color: var(--accent-2);
-  font: 700 0.6875rem var(--mono);
+  font: var(--fw-medium) var(--fs-xs) var(--font-mono);
   letter-spacing: 0.1em;
 }
 
@@ -358,7 +439,6 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   justify-content: space-between;
   align-items: center;
   color: var(--muted);
-  font: 0.8125rem var(--mono);
 }
 
 .timer {
@@ -388,9 +468,9 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .timer-seconds {
   min-width: 2ch;
   color: var(--timer-color);
-  font: 800 1.875rem/1 var(--mono);
+  font: var(--fw-light) var(--fs-timer) / 1 var(--font-mono);
+  font-stretch: 112.5%;
   text-align: right;
-  font-variant-numeric: tabular-nums;
   transition: color 0.3s;
 }
 .timer.is-danger .timer-bar,
@@ -403,18 +483,18 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 
 .prompt-cmd {
   color: var(--muted);
-  font: 0.8125rem var(--mono);
   overflow-wrap: anywhere;
 }
 .prompt-text {
   margin-top: 6px;
-  font: 600 clamp(22px, 6.5vw, 28px) / 1.25 var(--mono);
-  letter-spacing: -0.01em;
+  font: var(--fw-medium) var(--fs-prompt) / var(--lh-snug) var(--font-display);
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
 }
 .prompt-ko {
   margin-top: 6px;
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: var(--fs-base);
 }
 
 .answer-form {
@@ -430,7 +510,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 
 .retry-msg {
   color: var(--danger);
-  font: 600 0.875rem var(--mono);
+  font-weight: var(--fw-medium);
   overflow-wrap: anywhere;
 }
 
@@ -441,14 +521,13 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   gap: 8px;
   margin-top: 8px;
   color: var(--muted);
-  font: 0.875rem var(--mono);
 }
-.suggest-text { color: var(--text); font-weight: 600; }
+.suggest-text { color: var(--text); font-weight: var(--fw-medium); }
 
 .btn-small {
   min-height: 34px;
   padding: 0 12px;
-  font-size: 0.8125rem;
+  font-size: var(--fs-base);
 }
 
 .tries-row {
@@ -460,7 +539,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 }
 .attempt-label {
   color: var(--muted);
-  font: 0.75rem var(--mono);
+  font-size: var(--fs-sm);
   margin-right: 4px;
 }
 .tries {
@@ -477,7 +556,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--muted);
-  font: 0.75rem var(--mono);
+  font-size: var(--fs-sm);
   max-width: 14ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -510,7 +589,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   border: 2px solid var(--tier-ink);
   border-radius: 6px;
   color: var(--tier-ink);
-  font: 800 0.875rem var(--mono);
+  font: var(--fw-bold) var(--fs-base) var(--font-display);
   text-transform: uppercase;
   letter-spacing: 0.14em;
 }
@@ -532,21 +611,23 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 
 .fb-canonical {
   margin-top: 12px;
-  font: 600 1.5rem var(--mono);
+  font: var(--fw-medium) var(--fs-xl) / var(--lh-snug) var(--font-mono);
+  font-stretch: 100%;
   overflow-wrap: anywhere;
 }
 
 .fb-error {
   color: var(--danger);
-  font: 600 1rem var(--mono);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
   overflow-wrap: anywhere;
 }
 
-.fb-line { margin-top: 6px; font-size: 0.875rem; }
+.fb-line { margin-top: 6px; }
 .fb-points {
   margin-right: 6px;
   color: var(--accent);
-  font: 800 1.125rem var(--mono);
+  font: var(--fw-bold) var(--fs-lg) var(--font-display);
 }
 .tier-none .fb-points { color: var(--muted); }
 
@@ -561,7 +642,6 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   grid-template-columns: minmax(0, 8.5rem) 1fr 3.8rem;
   align-items: center;
   gap: 10px;
-  font: 0.8125rem var(--mono);
 }
 .chart-name {
   overflow: hidden;
@@ -583,28 +663,28 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   animation: grow 0.5s ease-out;
 }
 @keyframes grow { from { transform: scaleX(0); } }
-.chart-value { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.chart-value { color: var(--muted); text-align: right; }
 
 /* The player's own answer is highlighted in its tier color */
 .chart-row.is-mine .chart-fill { background: var(--tier-color); }
 .chart-row.is-mine .chart-name,
-.chart-row.is-mine .chart-value { color: var(--tier-ink); font-weight: 600; }
+.chart-row.is-mine .chart-value { color: var(--tier-ink); font-weight: var(--fw-medium); }
 
 /* ---------- End screen ---------- */
 
-.end-title { font: 600 1.125rem var(--mono); }
+.end-title { font: var(--fw-medium) var(--fs-lg) / var(--lh-snug) var(--font-display); }
 
 .end-total {
   margin-top: 8px;
   color: var(--accent);
-  font: 800 clamp(56px, 20vw, 88px) / 1 var(--mono);
-  letter-spacing: -0.03em;
+  font: var(--fw-black) var(--fs-total) / 1 var(--font-display);
+  letter-spacing: var(--track-tight);
 }
 .end-total .unit {
   margin-left: 10px;
   color: var(--muted);
-  font-size: 1.125rem;
-  font-weight: 600;
+  font: var(--fw-regular) var(--fs-lg) var(--font-mono);
+  font-stretch: var(--text-width);
   letter-spacing: 0;
 }
 
@@ -637,8 +717,8 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   border-left: 3px solid var(--tier-color);
 }
 .summary-row + .summary-row { margin-top: 6px; }
-.summary-prompt { color: var(--muted); font-size: 0.8125rem; }
-.summary-detail { font: 0.875rem var(--mono); overflow-wrap: anywhere; }
+.summary-prompt { color: var(--muted); font-size: var(--fs-sm); }
+.summary-detail { overflow-wrap: anywhere; }
 
 .end-actions {
   display: flex;
@@ -651,7 +731,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .end-best {
   margin-top: 6px;
   color: var(--accent-2);
-  font: 600 0.9375rem var(--mono);
+  font-weight: var(--fw-medium);
 }
 
 .end-nav {
@@ -664,8 +744,6 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 
 .countdown {
   color: var(--muted);
-  font: 0.8125rem var(--mono);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Desktop ---------- */

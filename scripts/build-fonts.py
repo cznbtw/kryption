@@ -5,6 +5,11 @@ Usage (needs Python with fonttools + brotli):
     pip install fonttools brotli
     python3 scripts/build-fonts.py <folder with the downloaded source fonts> [output folder]
 
+Sources (all SIL Open Font License 1.1):
+    Unbounded    https://github.com/google/fonts/tree/main/ofl/unbounded
+    Martian Mono https://github.com/google/fonts/tree/main/ofl/martianmono
+    Pretendard   https://github.com/orioncactus/pretendard (Pretendard-Regular/SemiBold.woff2)
+
 Latin fonts keep only basic Latin, Latin-1 and a few symbols the UI uses.
 The Korean font keeps only the Hangul syllables that appear in data/questions.json
 and in the front-end files, so it stays tiny. Run the script again after adding
@@ -27,16 +32,17 @@ LATIN = 'U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-201D,U+2022,U+2026,U+2190-21
 # output name -> (source file, variable axes to limit or pin, unicodes)
 # Axis values: a number pins the axis, a (min, max) pair keeps a smaller range.
 FONTS = {
-    'fraunces': ('Fraunces[SOFT,WONK,opsz,wght].ttf', {'SOFT': 50, 'WONK': 1, 'wght': (300, 700)}, LATIN),
-    'dm-mono-400': ('DMMono-Regular.ttf', {}, LATIN),
-    'dm-mono-500': ('DMMono-Medium.ttf', {}, LATIN),
-    'unbounded': ('Unbounded[wght].ttf', {'wght': (200, 900)}, LATIN),
+    # Display: wide geometric sans for the wordmark, prompts, tier names and big numbers.
+    'unbounded': ('Unbounded[wght].ttf', {'wght': (300, 900)}, LATIN),
+    # Text and data: monospace with a width axis (the UI uses 87.5% for text, 112.5% for the timer).
     'martian-mono': ('MartianMono[wdth,wght].ttf', {'wdth': (75, 112.5), 'wght': (300, 600)}, LATIN),
-    'departure-mono': ('DepartureMono-Regular.woff2', {}, LATIN),
-    'bricolage': ('BricolageGrotesque[opsz,wdth,wght].ttf', {'wdth': 100, 'wght': (400, 700)}, LATIN),
-    'pretendard-400': ('Pretendard-Regular.woff2', {}, 'HANGUL'),
-    'pretendard-600': ('Pretendard-SemiBold.woff2', {}, 'HANGUL'),
+    # Korean: a Pretendard subset renamed to "Kryption Hangul" (its license reserves the name Pretendard),
+    # with only the Hangul used by the game (Latin glyphs come from the fonts above).
+    'hangul-400': ('Pretendard-Regular.woff2', {}, 'HANGUL'),
+    'hangul-600': ('Pretendard-SemiBold.woff2', {}, 'HANGUL'),
 }
+# The font lab (docs/font-lab.html) also used Fraunces, DM Mono, Departure Mono and
+# Bricolage Grotesque; their built files stay in docs/font-lab/fonts/.
 
 
 def used_hangul():
@@ -69,6 +75,16 @@ def build(src_dir, out_dir, only=None):
         # Pin or narrow the variable axes after subsetting (fewer glyphs = faster, smaller).
         if axes and 'fvar' in font:
             font = instancer.instantiateVariableFont(font, axes)
+        # Pretendard's license reserves its name: a subset is a modified font, so it gets its own name.
+        if chars == 'HANGUL':
+            weight = 'SemiBold' if name.endswith('600') else 'Regular'
+            for record in list(font['name'].names):
+                if record.nameID in (1, 3, 4, 6, 16, 17):
+                    font['name'].removeNames(nameID=record.nameID)
+            font['name'].setName('Kryption Hangul', 1, 3, 1, 0x409)
+            font['name'].setName('Kryption Hangul ' + weight, 4, 3, 1, 0x409)
+            font['name'].setName('KryptionHangul-' + weight, 6, 3, 1, 0x409)
+            font['name'].setName('KryptionHangul-' + weight + ' (subset of Pretendard)', 3, 3, 1, 0x409)
         out = os.path.join(out_dir, name + '.woff2')
         font.flavor = 'woff2'
         font.save(out)

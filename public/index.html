@@ -8,9 +8,9 @@
   <meta name="theme-color" content="#0d1117">
   <!-- Inline SVG favicon: green ">" on a dark square (no image file needed) -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cpath d='M10 9l8 7-8 7' fill='none' stroke='%233fb950' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap">
+  <!-- Self-hosted fonts: preload the two Latin files every screen needs, so text appears in the real font quickly -->
+  <link rel="preload" href="fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/unbounded.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <!-- defer keeps this order: sound.js defines Sound before app.js uses it -->
   <script src="sound.js" defer></script>
@@ -32,7 +32,8 @@
     <div class="content">
       <!-- ============ START SCREEN ============ -->
       <section id="screen-start" class="screen" aria-labelledby="logo">
-        <h1 id="logo" class="logo"><span class="accent">&gt;</span> kryption<span class="cursor" aria-hidden="true"></span></h1>
+        <!-- Wordmark: one span per letter so each letter can get its own weight (see .wordmark in style.css) -->
+        <h1 id="logo" class="logo"><span class="wordmark" aria-hidden="true"><span>K</span><span>r</span><span>y</span><span>p</span><span>t</span><span>i</span><span>o</span><span>n</span></span><span class="sr-only">Kryption</span></h1>
         <p class="comment">// 5 prompts · 20s each · rarer answer = more points</p>
 
         <ul class="tier-legend" aria-label="Tiers and points">
