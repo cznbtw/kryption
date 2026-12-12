@@ -17,6 +17,8 @@ Mobile (360–375 px): [start](docs/screenshots/5-mobile-start.jpg) · [feedback
 
 v2: [menu with two modes](docs/screenshots/8-menu.jpg) · [retry + did you mean](docs/screenshots/9-retry.jpg) · [practice end](docs/screenshots/10-practice-end.jpg)
 
+Effects: [Rare](docs/screenshots/fx_rare.png) · [Legendary](docs/screenshots/fx_legendary.png) · [reduced motion](docs/screenshots/fx_reduced_motion.png)
+
 ---
 
 ## Run locally
@@ -34,6 +36,14 @@ Run the unit tests (Node's built-in test runner, no extra packages):
 
 ```bash
 npm test
+```
+
+Browser test for sounds and effects (Playwright, headless Chromium). It starts its own server
+on a temporary database and saves the `fx_*.png` screenshots to `docs/screenshots/`:
+
+```bash
+npx playwright install chromium --only-shell   # once
+npm run test:e2e
 ```
 
 ### Environment variables
@@ -62,6 +72,9 @@ test/                  unit tests (node --test)
 public/index.html      the single page with three screens: start (menu), game, end
 public/style.css       the "terminal" theme
 public/app.js          browser logic: modes, screens, timer, retries, fetch calls, rendering
+public/sound.js        all sounds, generated with the Web Audio API (global object Sound)
+public/fx.js           canvas background effects for Rare and Legendary (global object FX)
+scripts/fx-e2e.js      Playwright browser test for sounds and effects (npm run test:e2e)
 ecosystem.config.js    PM2 config
 deploy/nginx.conf      Nginx reverse proxy example
 ```
@@ -227,6 +240,45 @@ Rules:
 
 ---
 
+## Sound and effects
+
+All sounds are **generated in code** with the Web Audio API (`public/sound.js`): oscillators
+(sine, triangle, square, sawtooth) or a short noise burst, each shaped by a gain envelope
+(fast fade in, fade out, so there are no clicks). There are no audio files, no libraries and
+nothing to license. One shared `AudioContext` is created on the first click or key press,
+because browsers block audio before a user gesture. Master volume is 0.25. If Web Audio is
+missing or blocked, the game simply stays silent.
+
+| Tier | Sound | Background effect (`public/fx.js`) |
+|---|---|---|
+| Common | one soft low note (E4, 150 ms) | – |
+| Familiar | two rising notes (G4 → C5) | – |
+| Uncommon | three-note major arpeggio (C5 E5 G5) | – |
+| Rare | four-note arpeggio up to C6 + shimmering high overtone + short echo | aurora waves from the bottom + 40 glowing particles, 2.5 s |
+| Legendary | fanfare: pickup note, full C major chord + sub-bass, fast sparkling run up to C8, long echo tail (~1.8 s) | golden flash, 3 fireworks bursts, falling confetti, pulsing badge, 3.5 s |
+| timeout | two descending notes (330 → 220 Hz) | – |
+
+Other sounds: a soft key tick while typing (lower for Backspace/Delete, at most one per 35 ms),
+a rising two-note blip when "did you mean" appears, a low buzz for a wrong answer, a quiet tick
+per second in the last 5 seconds, a tiny click for navigation buttons, and one quiet blip per
+square on the end screen (higher for rarer tiers). A new tier sound fades out the previous one,
+so two big sounds never overlap.
+
+**Mute.** The `sound: on` / `sound: off` button in the window's title bar. The choice is saved
+in `localStorage` (`soundMuted`). When muted, no audio nodes are created at all.
+
+**Effects.** One `<canvas id="fx-canvas">` lies behind the game window (`pointer-events: none`,
+so it never blocks clicks). An effect starts one `requestAnimationFrame` loop that moves and
+draws simple particle arrays (at most 300 particles). When the effect is over, or the player
+clicks `next` / `finish` or changes the screen, the loop stops completely and the canvas is
+cleared. In a hidden tab the browser stops the frames, so the effect pauses.
+
+**Reduced motion.** With `prefers-reduced-motion: reduce` there is no canvas animation, no
+shaking and no pulsing: Rare and Legendary badges only get a static colored glow. Sound is not
+affected by this setting; the mute button controls sound.
+
+---
+
 ## Changes in v2
 
 - **Several attempts per question:** a wrong answer returns `retry`, and the question ends only with a recognized answer or the time limit. The number of attempts is stored (`plays.attempts`). Repeated text is not counted, and 30 different wrong tries give `429`.
@@ -239,6 +291,14 @@ Rules:
 - Rate limit raised to 240 requests per minute per IP.
 - `npm test` with Node's built-in test runner (`test/suggest.test.js`, `test/game.test.js`).
 - Removed: the final "invalid" result and its ⬛. ⬛ now means timeout only.
+
+### Update 3: sound and effects (front end only)
+
+- Synthesized sounds with the Web Audio API (`public/sound.js`) and a mute button in the title bar.
+- Canvas background effects for Rare and Legendary answers (`public/fx.js`), pulsing Legendary badge.
+- `prefers-reduced-motion`: static badge glow instead of animations.
+- Playwright browser test `npm run test:e2e` (`scripts/fx-e2e.js`), `playwright` as a dev dependency.
+- No changes to the server, the API or the database.
 
 ---
 
@@ -305,4 +365,5 @@ cd ~/rare-answer && git pull && npm ci --omit=dev && pm2 restart rare-answer
 - **Practice is not resumed** after a page reload (the round starts again from the menu). The best practice score lives only in this browser.
 - **Practice is not limited:** a player could practise a prompt before it appears in a daily round. Practice adds no votes, so rarity stays fair.
 - **HTTP only.** The example Nginx config has no HTTPS. "Copy result" then uses a fallback method because the Clipboard API needs a secure context. HTTPS can be added with a domain and `certbot --nginx`.
+- **Effects on phones.** The canvas lies behind the game window. On a narrow screen the window covers almost everything, so only the edges of the Rare and Legendary effects are visible; the badge glow and the sound still mark the reward.
 - The JetBrains Mono font is loaded from Google Fonts. Without internet access the page falls back to the system monospace font.
