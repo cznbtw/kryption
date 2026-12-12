@@ -198,6 +198,7 @@ async function nextQuestion() {
 
   $('feedback').hidden = true;
   $('answer-form').hidden = false;
+  $('timer').classList.remove('is-stopped');
   showError($('answer-error'), '');
   const input = $('answer');
   input.value = '';
@@ -303,6 +304,7 @@ async function submitAnswer() {
 
 function showFeedback(result, top, typed) {
   $('answer-form').hidden = true;
+  $('timer').classList.add('is-stopped'); // freeze the timer look while feedback is shown
   const feedback = $('feedback');
   feedback.hidden = false;
   feedback.className = 'feedback ' + tierClass(result.tier);
