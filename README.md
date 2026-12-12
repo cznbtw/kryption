@@ -9,13 +9,15 @@ A wrong answer does not end the question: you can try again until the time runs 
 - Storage: SQLite through `better-sqlite3`
 - Deployment: AWS EC2 (Ubuntu), PM2 and Nginx
 
-| Start | Game | Feedback | End |
+| Start | Question | Feedback (Legendary) | End |
 |---|---|---|---|
-| ![start](docs/screenshots/1-start.jpg) | ![game](docs/screenshots/2-game.jpg) | ![feedback](docs/screenshots/3-feedback.jpg) | ![end](docs/screenshots/4-end.jpg) |
+| ![start](docs/screenshots/kryption_start.png) | ![question](docs/screenshots/kryption_question.png) | ![feedback](docs/screenshots/kryption_feedback_legendary.png) | ![end](docs/screenshots/kryption_end.png) |
 
-Mobile (360–375 px): [start](docs/screenshots/5-mobile-start.jpg) · [feedback](docs/screenshots/6-mobile-feedback.jpg) · [end](docs/screenshots/7-mobile-end.jpg)
+More feedback: [Common](docs/screenshots/kryption_feedback_common.png) · [Rare](docs/screenshots/kryption_feedback_rare.png)
 
-v2: [menu with two modes](docs/screenshots/8-menu.jpg) · [retry + did you mean](docs/screenshots/9-retry.jpg) · [practice end](docs/screenshots/10-practice-end.jpg)
+Mobile (360 px): [start](docs/screenshots/kryption_start_mobile.png) · [question](docs/screenshots/kryption_question_mobile.png) · [Common](docs/screenshots/kryption_feedback_common_mobile.png) · [Rare](docs/screenshots/kryption_feedback_rare_mobile.png) · [Legendary](docs/screenshots/kryption_feedback_legendary_mobile.png) · [end](docs/screenshots/kryption_end_mobile.png)
+
+Design labs: [fonts](docs/font-lab.html) ([1](docs/screenshots/font_lab_1.png), [2](docs/screenshots/font_lab_2.png), [3](docs/screenshots/font_lab_3.png)) · [tier block](docs/tier-lab.html) ([A](docs/screenshots/tier_lab_a.png), [B](docs/screenshots/tier_lab_b.png))
 
 Effects: [Rare](docs/screenshots/fx_rare.png) · [Legendary](docs/screenshots/fx_legendary.png) · [reduced motion](docs/screenshots/fx_reduced_motion.png)
 
@@ -70,11 +72,16 @@ suggest.js             "did you mean": Damerau-Levenshtein distance + rules
 data/questions.json    the question pool (prompts + accepted answers with seed popularity)
 test/                  unit tests (node --test)
 public/index.html      the single page with three screens: start (menu), game, end
-public/style.css       the "terminal" theme
+public/style.css       the theme: fonts, type scale, tier styles
+public/fonts/          self-hosted woff2 fonts + their licenses (built by scripts/build-fonts.py)
 public/app.js          browser logic: modes, screens, timer, retries, fetch calls, rendering
 public/sound.js        all sounds, generated with the Web Audio API (global object Sound)
 public/fx.js           canvas background effects for Rare and Legendary (global object FX)
 scripts/fx-e2e.js      Playwright browser test for sounds and effects (npm run test:e2e)
+scripts/screenshots.js Playwright screenshots + font, request and focus checks (npm run screenshots)
+scripts/build-fonts.py makes the small font files in public/fonts/ (fonttools)
+docs/font-lab.html     font pairings that were compared (design reference, not served)
+docs/tier-lab.html     the two tier block concepts (design reference, not served)
 ecosystem.config.js    PM2 config
 deploy/kryption.nginx.conf  Nginx reverse proxy example
 ```
@@ -296,9 +303,35 @@ affected by this setting; the mute button controls sound.
 
 - Synthesized sounds with the Web Audio API (`public/sound.js`) and a mute button in the title bar.
 - Canvas background effects for Rare and Legendary answers (`public/fx.js`), pulsing Legendary badge.
-- `prefers-reduced-motion`: static badge glow instead of animations.
+- `prefers-reduced-motion`: static badge glow instead of animations (since Update 4 only Legendary glows).
 - Playwright browser test `npm run test:e2e` (`scripts/fx-e2e.js`), `playwright` as a dev dependency.
 - No changes to the server, the API or the database.
+
+### Update 4: Kryption (name and visual design, front end only)
+
+- **New name:** "Rare Answer" is now **Kryption** (`kryption` for the package, PM2 process, Nginx file and the repository `github.com/cznbtw/kryption`). The tier called "Rare" keeps its name. The daily-question seed in `game.js` keeps the old string on purpose, so the questions of every day stay the same. The database file is still `data/game.db`.
+- **Typography:** two families plus a Korean subset, all self-hosted (no Google Fonts at runtime), see [Fonts](#fonts).
+- **Wordmark:** "Kryption" in Unbounded; each letter is lighter than the one before (900 to 330), so the name "gets rarer" as you read it. No blinking cursor any more.
+- **Tier block:** the row of pill chips is now a scoring table (`<table>` with a caption): the tier name gets heavier with rarity, the threshold has a bar on a 0-30 % scale, and the points are large. Legendary alone has a gold finish with a slow shimmer.
+- The same language is used for the tier name after an answer (with the answer's own share on the scale), the five end squares (they show the points) and the summary rows (hairline rules instead of a colored left border).
+- `npm run screenshots` (`scripts/screenshots.js`) for the README screenshots and checks.
+- No changes to game logic, the API or the database.
+
+## Fonts
+
+| Role | Font | Used for |
+|---|---|---|
+| display | Unbounded (variable 300–900) | wordmark, prompts, tier names, points, total |
+| text and data | Martian Mono (variable weight and width) | body text at 87.5 % width, input, buttons, numbers; the timer at 112.5 % |
+| Korean | "Kryption Hangul": a Pretendard subset | Hangul in prompts and notes; other characters (for example in nicknames) fall back to Apple SD Gothic Neo / Malgun Gothic |
+
+All three are under the SIL Open Font License; the licenses are in `public/fonts/`. Pretendard's license reserves its name for the original font, so the subset has its own name. The files are subsets (Latin only, or only the 152 Hangul syllables the game uses), about 106 KB together. The two Latin files are preloaded, use `font-display: swap`, and size-adjusted local fallbacks keep the layout from jumping when the fonts arrive. Changing numbers use `font-variant-numeric: tabular-nums`.
+
+Rebuild after adding questions with new Korean text:
+```bash
+pip install fonttools brotli
+python3 scripts/build-fonts.py <folder with the source fonts>
+```
 
 ---
 
@@ -398,4 +431,4 @@ GitHub redirects the old URL `github.com/cznbtw/rare-answer` to the new one, so 
 - **Practice is not limited:** a player could practise a prompt before it appears in a daily round. Practice adds no votes, so rarity stays fair.
 - **HTTP only.** The example Nginx config has no HTTPS. "Copy result" then uses a fallback method because the Clipboard API needs a secure context. HTTPS can be added with a domain and `certbot --nginx`.
 - **Effects on phones.** The canvas lies behind the game window. On a narrow screen the window covers almost everything, so only the edges of the Rare and Legendary effects are visible; the badge glow and the sound still mark the reward.
-- The JetBrains Mono font is loaded from Google Fonts. Without internet access the page falls back to the system monospace font.
+- **Hangul outside the subset** (for example in a Korean nickname) is drawn by the system Korean font, which can look a little different from the Pretendard subset.
