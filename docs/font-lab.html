@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kryption font lab</title>
+<!-- Font lab: three font pairings shown with real game content. Not part of the game (not in public/). -->
+<style>
+  @font-face { font-family: "Fraunces"; src: url(font-lab/fonts/fraunces.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+  @font-face { font-family: "DM Mono"; src: url(font-lab/fonts/dm-mono-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "DM Mono"; src: url(font-lab/fonts/dm-mono-500.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "Unbounded"; src: url(font-lab/fonts/unbounded.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
+  @font-face { font-family: "Martian Mono"; src: url(font-lab/fonts/martian-mono.woff2) format("woff2"); font-weight: 300 600; font-stretch: 75% 112.5%; font-display: swap; }
+  @font-face { font-family: "Departure Mono"; src: url(font-lab/fonts/departure-mono.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Bricolage Grotesque"; src: url(font-lab/fonts/bricolage.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+  @font-face { font-family: "Pretendard Kryption"; src: url(font-lab/fonts/pretendard-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Pretendard Kryption"; src: url(font-lab/fonts/pretendard-600.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; --accent: #3fb950;
+    --tier-common: #8b949e; --tier-familiar: #58a6ff; --tier-uncommon: #3fb950; --tier-rare: #bc8cff; --tier-legendary: #e3b341;
+    --ko: "Pretendard Kryption", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--text); padding: 32px 24px 64px; }
+  .pairing { max-width: 760px; margin: 0 auto 48px; padding: 32px; background: var(--bg); border: 1px solid var(--border); }
+  .lab-label { font: 12px/1.4 ui-monospace, monospace; color: var(--muted); margin-bottom: 28px; }
+  .row { display: flex; flex-wrap: wrap; gap: 24px 40px; align-items: baseline; margin-top: 28px; }
+  .prompt-ko { color: var(--muted); margin-top: 6px; }
+  .input { display: block; width: 100%; max-width: 420px; margin-top: 20px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 17px; }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+  .tiers { display: flex; flex-wrap: wrap; gap: 8px 28px; list-style: none; padding: 0; margin-top: 28px; }
+  .tiers li { display: flex; gap: 10px; align-items: baseline; }
+  .t-common { color: var(--tier-common); } .t-familiar { color: var(--tier-familiar); } .t-uncommon { color: var(--tier-uncommon); }
+  .t-rare { color: var(--tier-rare); } .t-legendary { color: var(--tier-legendary); }
+  .board-row { display: grid; grid-template-columns: 2ch 1fr auto; gap: 16px; max-width: 420px; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .ui-small { margin-top: 24px; max-width: 60ch; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .ui-small span { display: block; }
+
+  /* ---------- 1. Codebook: Fraunces (soft editorial serif) + DM Mono ---------- */
+  .p1 { --display: "Fraunces", var(--ko); --mono: "DM Mono", var(--ko); font-family: var(--display); }
+  .p1 .wordmark { font-family: var(--display); font-size: 64px; font-weight: 600; font-variation-settings: "opsz" 144; letter-spacing: -0.03em; line-height: 1; }
+  /* Detail: the y drops a long tail that underlines the rest of the word, like a cipher key line. */
+  .p1 .wordmark .y { position: relative; }
+  .p1 .wordmark .y::after { content: ""; position: absolute; left: 0.32em; top: 1.02em; width: 2.02em; height: 0.045em; background: currentColor; }
+  .p1 .prompt { font-size: 32px; font-weight: 500; font-variation-settings: "opsz" 72; letter-spacing: -0.01em; margin-top: 40px; }
+  .p1 .prompt-ko { font-family: var(--display); font-size: 15px; }
+  .p1 .input, .p1 .data { font-family: var(--mono); }
+  .p1 .score { font-family: var(--display); font-size: 44px; font-weight: 600; font-variation-settings: "opsz" 144; }
+  .p1 .timer { font-family: var(--mono); font-size: 28px; }
+  .p1 .tiers li b { font-family: var(--mono); font-weight: 500; }
+  .p1 .tiers li span { font-size: 19px; font-style: normal; }
+
+  /* ---------- 2. Stamp: Unbounded (wide geometric) + Martian Mono ---------- */
+  .p2 { --display: "Unbounded", var(--ko); --mono: "Martian Mono", var(--ko); font-family: var(--mono); font-stretch: 87.5%; }
+  .p2 .wordmark { font-family: var(--display); font-size: 52px; letter-spacing: 0.02em; line-height: 1; text-transform: none; }
+  /* Detail: the weight thins from K (900) to n (330), the word itself gets "rarer" as you read it. */
+  .p2 .wordmark span:nth-child(1) { font-weight: 900; } .p2 .wordmark span:nth-child(2) { font-weight: 840; }
+  .p2 .wordmark span:nth-child(3) { font-weight: 770; } .p2 .wordmark span:nth-child(4) { font-weight: 700; }
+  .p2 .wordmark span:nth-child(5) { font-weight: 620; } .p2 .wordmark span:nth-child(6) { font-weight: 530; }
+  .p2 .wordmark span:nth-child(7) { font-weight: 430; } .p2 .wordmark span:nth-child(8) { font-weight: 330; }
+  .p2 .prompt { font-family: var(--display); font-size: 26px; font-weight: 500; line-height: 1.25; margin-top: 40px; }
+  .p2 .prompt-ko { font-size: 14px; }
+  .p2 .input { font-family: var(--mono); font-size: 16px; }
+  .p2 .score { font-family: var(--display); font-size: 40px; font-weight: 700; }
+  .p2 .timer { font-family: var(--mono); font-size: 26px; font-weight: 300; font-stretch: 112.5%; }
+  .p2 .tiers li span { font-family: var(--display); font-size: 15px; font-weight: 500; }
+  .p2 .tiers li b { font-weight: 500; }
+  .p2 .ui-small { font-size: 13px; }
+
+  /* ---------- 3. Relic: Departure Mono (pixel) + Bricolage Grotesque ---------- */
+  .p3 { --display: "Departure Mono", var(--ko); --text: "Bricolage Grotesque", var(--ko); font-family: var(--text); }
+  .p3 .wordmark { font-family: var(--display); font-size: 66px; letter-spacing: -0.02em; line-height: 1; }
+  /* Detail: a pixel step shadow; the K casts a second, offset copy like a misprinted cartridge label. */
+  .p3 .wordmark { text-shadow: 4px 4px 0 #24303d; }
+  .p3 .wordmark .k { text-shadow: 4px 4px 0 #24303d, 8px 8px 0 #1a222c; }
+  .p3 .prompt { font-family: var(--text); font-size: 30px; font-weight: 700; letter-spacing: -0.015em; margin-top: 40px; }
+  .p3 .prompt-ko { font-size: 15px; }
+  .p3 .input, .p3 .data, .p3 .timer, .p3 .score { font-family: var(--display); }
+  .p3 .score { font-size: 44px; }
+  .p3 .timer { font-size: 30px; }
+  .p3 .tiers li span { font-weight: 600; font-size: 17px; }
+  .p3 .tiers li b { font-family: var(--display); font-weight: 400; font-size: 17px; }
+  .p3 .ui-small { font-size: 14px; }
+</style>
+</head>
+<body>
+
+<section class="pairing p1" id="pairing-1">
+  <p class="lab-label">1 · Codebook: Fraunces + DM Mono</p>
+  <div class="wordmark" role="img" aria-label="Kryption">Kr<span class="y">y</span>ption</div>
+  <p class="prompt">Name a Git command</p>
+  <p class="prompt-ko" lang="ko">Git 명령어를 말해 보세요</p>
+  <span class="input">git rebase --onto</span>
+  <div class="row"><span class="score num">250</span><span class="timer num">0:14</span></div>
+  <ul class="tiers">
+    <li class="t-common"><span>Common</span><b class="num">10</b></li>
+    <li class="t-familiar"><span>Familiar</span><b class="num">30</b></li>
+    <li class="t-uncommon"><span>Uncommon</span><b class="num">50</b></li>
+    <li class="t-rare"><span>Rare</span><b class="num">80</b></li>
+    <li class="t-legendary"><span>Legendary</span><b class="num">100</b></li>
+  </ul>
+  <div class="board-row data num"><span>1</span><span lang="ko">민지</span><span>480</span></div>
+  <p class="ui-small"><span>5 prompts a day, 20 seconds each. The rarer your correct answer, the more points.</span><span lang="ko">새로운 문제가 계속 추가됩니다</span></p>
+</section>
+
+<section class="pairing p2" id="pairing-2">
+  <p class="lab-label">2 · Stamp: Unbounded + Martian Mono</p>
+  <div class="wordmark" role="img" aria-label="Kryption"><span>K</span><span>r</span><span>y</span><span>p</span><span>t</span><span>i</span><span>o</span><span>n</span></div>
+  <p class="prompt">Name a Git command</p>
+  <p class="prompt-ko" lang="ko">Git 명령어를 말해 보세요</p>
+  <span class="input">git rebase --onto</span>
+  <div class="row"><span class="score num">250</span><span class="timer num">0:14</span></div>
+  <ul class="tiers">
+    <li class="t-common"><span>Common</span><b class="num">10</b></li>
+    <li class="t-familiar"><span>Familiar</span><b class="num">30</b></li>
+    <li class="t-uncommon"><span>Uncommon</span><b class="num">50</b></li>
+    <li class="t-rare"><span>Rare</span><b class="num">80</b></li>
+    <li class="t-legendary"><span>Legendary</span><b class="num">100</b></li>
+  </ul>
+  <div class="board-row num"><span>1</span><span lang="ko">민지</span><span>480</span></div>
+  <p class="ui-small"><span>5 prompts a day, 20 seconds each. The rarer your correct answer, the more points.</span><span lang="ko">새로운 문제가 계속 추가됩니다</span></p>
+</section>
+
+<section class="pairing p3" id="pairing-3">
+  <p class="lab-label">3 · Relic: Departure Mono + Bricolage Grotesque</p>
+  <div class="wordmark" role="img" aria-label="Kryption"><span class="k">K</span>ryption</div>
+  <p class="prompt">Name a Git command</p>
+  <p class="prompt-ko" lang="ko">Git 명령어를 말해 보세요</p>
+  <span class="input">git rebase --onto</span>
+  <div class="row"><span class="score num">250</span><span class="timer num">0:14</span></div>
+  <ul class="tiers">
+    <li class="t-common"><span>Common</span><b class="num">10</b></li>
+    <li class="t-familiar"><span>Familiar</span><b class="num">30</b></li>
+    <li class="t-uncommon"><span>Uncommon</span><b class="num">50</b></li>
+    <li class="t-rare"><span>Rare</span><b class="num">80</b></li>
+    <li class="t-legendary"><span>Legendary</span><b class="num">100</b></li>
+  </ul>
+  <div class="board-row data num"><span>1</span><span lang="ko">민지</span><span>480</span></div>
+  <p class="ui-small"><span>5 prompts a day, 20 seconds each. The rarer your correct answer, the more points.</span><span lang="ko">새로운 문제가 계속 추가됩니다</span></p>
+</section>
+
+</body>
+</html>
