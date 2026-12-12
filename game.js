@@ -11,21 +11,61 @@ const QUESTIONS_PER_DAY = 5;
 const MAX_WRONG_ATTEMPTS = 30;  // after 30 different wrong tries the question is locked (anti brute force)
 const GAME_TZ = process.env.GAME_TZ || 'Asia/Seoul';
 
-// Tiers from rarest to most common. "maxPercent" is exclusive: Rare = 1% <= share < 4%.
+// Tiers from rarest to most common. "maxPercent" is exclusive: Rare = 0.5% <= share < 4%.
 const TIERS = [
-  { name: 'Legendary', maxPercent: 1, points: 100 },
+  { name: 'Legendary', maxPercent: 0.5, points: 100 },
   { name: 'Rare', maxPercent: 4, points: 80 },
   { name: 'Uncommon', maxPercent: 10, points: 50 },
   { name: 'Familiar', maxPercent: 25, points: 30 },
   { name: 'Common', maxPercent: Infinity, points: 10 },
 ];
 
+// Legendary must stay special: only the LEGENDARY_LIMIT rarest answers of a question can be
+// Legendary. Another answer below 0.5% (there are many in long lists) counts as Rare.
+const LEGENDARY_LIMIT = 3;
+
+// Every question has a difficulty. A daily round always has this mix, in this order.
+const DIFFICULTIES = ['easy', 'medium', 'hard'];
+const DAILY_MIX = { easy: 2, medium: 2, hard: 1 };
+
+// ---------- Seed popularity ----------
+
+// questions.json lists the answers from the most to the least popular. Before real players
+// answer, each answer gets a "seed" weight from its place in that list (Zipf's law: the
+// answer in place k gets about 1/k^s of the votes). Easy questions have one obvious answer
+// (big s), hard ones spread the votes more evenly (small s). The last LEGENDARY_LIMIT
+// answers are the true deep cuts and get a tiny fixed seed, so they start as Legendary.
+const ZIPF_EXPONENT = { easy: 1.25, medium: 1.1, hard: 0.95 };
+const DEEP_CUT_SEED = 0.3; // at most, in "percent points": seeds of one question add up to about 100
+
+function seedsFor(question) {
+  const n = question.answers.length;
+  const deepCuts = Math.min(LEGENDARY_LIMIT, Math.max(0, n - 1));
+  const s = ZIPF_EXPONENT[question.difficulty];
+  const zipf = [];
+  for (let k = 1; k <= n - deepCuts; k++) zipf.push(1 / Math.pow(k, s));
+  const zipfSum = zipf.reduce((sum, x) => sum + x, 0);
+  const rest = 100 - deepCuts * DEEP_CUT_SEED;
+  const seeds = zipf.map((x) => round2((x / zipfSum) * rest));
+  // A deep cut must stay below every normal answer, even in very long lists.
+  const deepCutSeed = Math.min(DEEP_CUT_SEED, round2(seeds[seeds.length - 1] / 2));
+  for (let i = 0; i < deepCuts; i++) seeds.push(deepCutSeed);
+  // Scale so the seeds add up to 100 again (the order does not change).
+  const total = seeds.reduce((sum, x) => sum + x, 0);
+  return seeds.map((x) => round2((x / total) * 100));
+}
+
 // ---------- Lookup of exact answers ----------
 
 // For each question build a Map: normalized spelling -> answer object.
 // Example for "editor": "vscode" -> {name:"VS Code"}, "visualstudiocode" -> {name:"VS Code"}, ...
 const questionsById = new Map();
-for (const question of questions) {
+for (const rawQuestion of questions) {
+  if (!DIFFICULTIES.includes(rawQuestion.difficulty)) {
+    throw new Error(`[questions.json] question "${rawQuestion.id}" needs a difficulty: easy, medium or hard`);
+  }
+  const seeds = seedsFor(rawQuestion);
+  const question = { ...rawQuestion, answers: rawQuestion.answers.map((a, i) => ({ ...a, seed: seeds[i] })) };
   const lookup = new Map();
   for (const answer of question.answers) {
     for (const spelling of [answer.name, ...(answer.aliases || [])]) {
@@ -128,9 +168,15 @@ function shuffledIdsForDate(dateString) {
   return list;
 }
 
-// Today's 5 question ids, picked fresh (the server stores them in daily_sets, see server.js).
+// Today's 5 question ids, picked fresh (the server stores them in daily_sets, see server.js):
+// walk the seeded order and take 2 easy, 2 medium and 1 hard question, easy ones first.
 function pickDailyIds(dateString) {
-  return shuffledIdsForDate(dateString).slice(0, QUESTIONS_PER_DAY);
+  const picked = { easy: [], medium: [], hard: [] };
+  for (const id of shuffledIdsForDate(dateString)) {
+    const list = picked[getQuestion(id).difficulty];
+    if (list.length < DAILY_MIX[getQuestion(id).difficulty]) list.push(id);
+  }
+  return DIFFICULTIES.flatMap((level) => picked[level]);
 }
 
 // ---------- Rarity ----------
@@ -165,10 +211,21 @@ function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
+// How many answers of the question have a smaller weight (seed + votes) than this one.
+function rarerAnswerCount(question, votes, answerName) {
+  const weight = (answer) => answer.seed + (votes.get(answer.name) || 0);
+  const mine = weight(question.answers.find((a) => a.name === answerName));
+  return question.answers.filter((a) => weight(a) < mine).length;
+}
+
 // Share, tier and points of a recognized answer, using the distribution BEFORE this answer.
+// Below 0.5% is Legendary only for the LEGENDARY_LIMIT rarest answers, otherwise Rare.
 function rate(question, votes, answerName) {
   const percent = shareOf(question, votes, answerName);
-  const tier = tierFor(percent);
+  let tier = tierFor(percent);
+  if (tier.name === 'Legendary' && rarerAnswerCount(question, votes, answerName) >= LEGENDARY_LIMIT) {
+    tier = TIERS.find((t) => t.name === 'Rare');
+  }
   return { percent: round2(percent), tier: tier.name, points: tier.points };
 }
 
@@ -218,6 +275,10 @@ module.exports = {
   MAX_WRONG_ATTEMPTS,
   GAME_TZ,
   TIERS,
+  LEGENDARY_LIMIT,
+  DIFFICULTIES,
+  DAILY_MIX,
+  seedsFor,
   normalize,
   getQuestion,
   allQuestionIds,

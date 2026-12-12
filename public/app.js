@@ -337,6 +337,10 @@ async function nextQuestion() {
   $('prompt-cmd').textContent = toCommand(question.text);
   $('prompt-text').textContent = question.text;
   $('prompt-ko').textContent = question.ko;
+  // Difficulty bars: CSS fills 1, 2 or 3 bars from data-level
+  $('difficulty').hidden = !question.difficulty;
+  $('difficulty').dataset.level = question.difficulty || '';
+  $('difficulty-label').textContent = question.difficulty || '';
 
   state.open = true;
   setFormEnabled(true);

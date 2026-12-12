@@ -199,7 +199,7 @@ app.get('/api/daily', (req, res) => {
   res.json({
     date: today,
     secondsPerQuestion: game.SECONDS_PER_QUESTION,
-    questions: dailySet(today).map((q) => ({ id: q.id, text: q.text, ko: q.ko })),
+    questions: dailySet(today).map((q) => ({ id: q.id, text: q.text, ko: q.ko, difficulty: q.difficulty })),
     nextRoundAt: game.nextRoundAt(),
   });
 });
@@ -288,6 +288,7 @@ app.post('/api/practice/question', (req, res) => {
     id: question.id,
     text: question.text,
     ko: question.ko,
+    difficulty: question.difficulty,
     secondsPerQuestion: game.SECONDS_PER_QUESTION,
   });
 });

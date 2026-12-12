@@ -17,17 +17,13 @@ const PORT = 3198;
 const URL = `http://localhost:${PORT}`;
 const SHOTS = path.join(ROOT, 'docs', 'screenshots');
 
-// Prompt text -> one answer per wanted tier. Practice adds no votes, so the share is seed / sum(seeds).
+// Prompt text -> one answer per wanted tier (practice adds no votes, so the tier comes from the seeds).
+const game = require('../game');
 const answersByPrompt = {};
-for (const q of JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'questions.json'), 'utf8'))) {
-  const sum = q.answers.reduce((s, a) => s + a.seed, 0);
-  const pick = (test) => (q.answers.find((a) => test((a.seed / sum) * 100)) || {}).name;
-  answersByPrompt[q.text] = {
-    common: pick((p) => p >= 25),
-    rare: pick((p) => p >= 1 && p < 4),
-    legendary: pick((p) => p < 1),
-    any: [...q.answers].sort((a, b) => b.seed - a.seed)[0].name,
-  };
+for (const id of game.allQuestionIds()) {
+  const q = game.getQuestion(id);
+  const pick = (tier) => (q.answers.find((a) => game.rate(q, new Map(), a.name).tier === tier) || {}).name;
+  answersByPrompt[q.text] = { common: pick('Common'), rare: pick('Rare'), legendary: pick('Legendary'), any: q.answers[0].name };
 }
 
 function startServer() {

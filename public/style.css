@@ -424,6 +424,11 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .ledger-pts .num {
   font: var(--fw-bold) 1.25rem / 1 var(--font-display);
 }
+.ledger-note {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
 .ledger-pts small {
   color: var(--muted);
   font-size: var(--fs-xs);
@@ -497,6 +502,33 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   color: var(--accent-2);
   font: var(--fw-medium) var(--fs-xs) var(--font-mono);
   letter-spacing: 0.1em;
+}
+
+/* Difficulty: three short bars, filled up to the level, in the muted text color */
+.difficulty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.difficulty-bars { display: inline-flex; align-items: flex-end; gap: 2px; }
+.difficulty-bars i { width: 3px; background: var(--surface-2); }
+.difficulty-bars i:nth-child(1) { height: 6px; }
+.difficulty-bars i:nth-child(2) { height: 9px; }
+.difficulty-bars i:nth-child(3) { height: 12px; }
+.difficulty[data-level="easy"] i:nth-child(-n+1),
+.difficulty[data-level="medium"] i:nth-child(-n+2),
+.difficulty[data-level="hard"] i:nth-child(-n+3) { background: var(--text); }
+
+#progress-label, #score-label, .difficulty { white-space: nowrap; }
+/* Narrow phones: only the bars stay visible; the word is still read by screen readers */
+@media (max-width: 400px) {
+  #difficulty-label {
+    position: absolute;
+    width: 1px; height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
 }
 
 .game-header {

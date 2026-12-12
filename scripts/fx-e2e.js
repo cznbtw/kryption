@@ -18,18 +18,16 @@ const PORT = 3199;
 const URL = `http://localhost:${PORT}`;
 const SHOTS = path.join(ROOT, 'docs', 'screenshots');
 
-// Prompt text -> answers by rarity. Practice adds no votes, so the share is seed / sum(seeds).
+// Prompt text -> answers by tier (practice adds no votes, so the tier comes from the seeds).
+const game = require('../game');
 const answersByPrompt = {};
-for (const q of JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'questions.json'), 'utf8'))) {
-  const sum = q.answers.reduce((s, a) => s + a.seed, 0);
-  const share = (a) => (a.seed / sum) * 100;
-  const sorted = [...q.answers].sort((a, b) => a.seed - b.seed);
-  const rare = q.answers.filter((a) => share(a) >= 1 && share(a) < 4)
-    .sort((a, b) => Math.abs(share(a) - 2.5) - Math.abs(share(b) - 2.5))[0];
+for (const id of game.allQuestionIds()) {
+  const q = game.getQuestion(id);
+  const byTier = (tier) => q.answers.find((a) => game.rate(q, new Map(), a.name).tier === tier);
   answersByPrompt[q.text] = {
-    popular: sorted[sorted.length - 1].name,
-    legendary: sorted[0].name, // smallest seed: share below 1 %
-    rare: rare && rare.name,
+    popular: q.answers[0].name,
+    legendary: byTier('Legendary').name,
+    rare: byTier('Rare') && byTier('Rare').name,
   };
 }
 

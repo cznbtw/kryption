@@ -44,10 +44,11 @@
             <tr class="tier-common"><th scope="row" class="tier-name">Common</th><td class="ledger-share">25% or more<span class="scale" aria-hidden="true"><i style="width: 100%"></i></span></td><td class="ledger-pts"><span class="num">10</span> <small>pts</small></td></tr>
             <tr class="tier-familiar"><th scope="row" class="tier-name">Familiar</th><td class="ledger-share">10–25%<span class="scale" aria-hidden="true"><i style="width: 83%"></i></span></td><td class="ledger-pts"><span class="num">30</span> <small>pts</small></td></tr>
             <tr class="tier-uncommon"><th scope="row" class="tier-name">Uncommon</th><td class="ledger-share">4–10%<span class="scale" aria-hidden="true"><i style="width: 33%"></i></span></td><td class="ledger-pts"><span class="num">50</span> <small>pts</small></td></tr>
-            <tr class="tier-rare"><th scope="row" class="tier-name">Rare</th><td class="ledger-share">1–4%<span class="scale" aria-hidden="true"><i style="width: 13%"></i></span></td><td class="ledger-pts"><span class="num">80</span> <small>pts</small></td></tr>
-            <tr class="tier-legendary"><th scope="row" class="tier-name">Legendary</th><td class="ledger-share">under 1%<span class="scale" aria-hidden="true"><i style="width: 3%"></i></span></td><td class="ledger-pts"><span class="num">100</span> <small>pts</small></td></tr>
+            <tr class="tier-rare"><th scope="row" class="tier-name">Rare</th><td class="ledger-share">0.5–4%<span class="scale" aria-hidden="true"><i style="width: 13%"></i></span></td><td class="ledger-pts"><span class="num">80</span> <small>pts</small></td></tr>
+            <tr class="tier-legendary"><th scope="row" class="tier-name">Legendary</th><td class="ledger-share">under 0.5%<span class="scale" aria-hidden="true"><i style="width: 2%"></i></span></td><td class="ledger-pts"><span class="num">100</span> <small>pts</small></td></tr>
           </tbody>
         </table>
+        <p class="ledger-note">Legendary goes only to the 3 rarest answers of a prompt.</p>
 
         <p id="stats" class="stats">today: … players · … answers</p>
         <p class="notice">// new prompts are added regularly · <span class="pool-count">…</span> in the pool now<br><span lang="ko">// 새로운 문제가 계속 추가됩니다</span></p>
@@ -87,6 +88,8 @@
         <div class="game-header">
           <span class="header-left">
             <span id="progress-label">prompt 1/5</span>
+            <!-- Difficulty: three bars, 1-3 filled (easy, medium, hard), plus the word -->
+            <span id="difficulty" class="difficulty" hidden><span class="difficulty-bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="difficulty-label"></span></span>
             <span id="mode-badge" class="mode-badge" hidden>PRACTICE</span>
           </span>
           <span id="score-label">score: 0</span>

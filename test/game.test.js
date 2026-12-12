@@ -64,3 +64,43 @@ test('daily pick: same date -> same 5 ids', () => {
   assert.deepStrictEqual(game.pickDailyIds('2026-12-12'), game.pickDailyIds('2026-12-12'));
   assert.strictEqual(new Set(game.pickDailyIds('2026-12-12')).size, 5);
 });
+
+// ---------- Update 5: seeds from list order, Legendary limit, difficulty mix ----------
+
+test('every question has a difficulty and seeds that add up to 100', () => {
+  for (const id of game.allQuestionIds()) {
+    const q = game.getQuestion(id);
+    assert.ok(game.DIFFICULTIES.includes(q.difficulty), id);
+    const sum = q.answers.reduce((s, a) => s + a.seed, 0);
+    assert.ok(Math.abs(sum - 100) < 0.5, `${id}: ${sum}`);
+  }
+});
+
+test('seeds fall along the list: earlier answers are more popular', () => {
+  const q = game.getQuestion('browser');
+  for (let i = 1; i < q.answers.length; i++) assert.ok(q.answers[i - 1].seed >= q.answers[i].seed);
+});
+
+test('without votes at most 3 answers per question are Legendary, the others below 0.5% are Rare', () => {
+  for (const id of game.allQuestionIds()) {
+    const q = game.getQuestion(id);
+    const tiers = q.answers.map((a) => game.rate(q, new Map(), a.name).tier);
+    const legendary = tiers.filter((t) => t === 'Legendary').length;
+    assert.ok(legendary >= 1 && legendary <= game.LEGENDARY_LIMIT, `${id}: ${legendary}`);
+    assert.ok(tiers.filter((t) => t === 'Rare').length > legendary, `${id}: more Rare than Legendary`);
+  }
+});
+
+test('a deep cut that many players give stops being Legendary', () => {
+  const q = game.getQuestion('browser');
+  const last = q.answers[q.answers.length - 1].name;
+  assert.strictEqual(game.rate(q, new Map(), last).tier, 'Legendary');
+  assert.notStrictEqual(game.rate(q, new Map([[last, 5]]), last).tier, 'Legendary');
+});
+
+test('daily set: 2 easy, 2 medium, 1 hard, easy first', () => {
+  for (const date of ['2026-12-12', '2026-12-13', '2027-01-01', '2027-06-30']) {
+    const levels = game.pickDailyIds(date).map((id) => game.getQuestion(id).difficulty);
+    assert.deepStrictEqual(levels, ['easy', 'easy', 'medium', 'medium', 'hard'], date);
+  }
+});
