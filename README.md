@@ -2,6 +2,8 @@
 
 A daily IT trivia web game. Every day all players get the same 5 prompts, such as "Name a Git command", with 20 seconds for each. Many answers are correct, and **the rarer your correct answer is among all players, the more points it gives.**
 
+A wrong answer does not end the question: you can try again until the time runs out, and small typos get a "did you mean ...?" hint. Besides the daily round there is an unlimited **practice mode** with random prompts from the whole pool (40 prompts now).
+
 - Front end: plain HTML, CSS and JavaScript (no framework, no build step)
 - Server: Node.js and Express 4
 - Storage: SQLite through `better-sqlite3`
@@ -12,6 +14,8 @@ A daily IT trivia web game. Every day all players get the same 5 prompts, such a
 | ![start](docs/screenshots/1-start.jpg) | ![game](docs/screenshots/2-game.jpg) | ![feedback](docs/screenshots/3-feedback.jpg) | ![end](docs/screenshots/4-end.jpg) |
 
 Mobile (360–375 px): [start](docs/screenshots/5-mobile-start.jpg) · [feedback](docs/screenshots/6-mobile-feedback.jpg) · [end](docs/screenshots/7-mobile-end.jpg)
+
+v2: [menu with two modes](docs/screenshots/8-menu.jpg) · [retry + did you mean](docs/screenshots/9-retry.jpg) · [practice end](docs/screenshots/10-practice-end.jpg)
 
 ---
 
@@ -24,7 +28,13 @@ npm install
 npm start
 ```
 
-Then open http://localhost:3000. The database file `data/game.db` is created automatically on first start. To reset all data, stop the server and delete `data/game.db*`.
+Then open http://localhost:3000. The database file `data/game.db` is created automatically on first start. A database from v1 is upgraded automatically (see [Database](#database-sqlite-wal-mode)). To reset all data, stop the server and delete `data/game.db*`.
+
+Run the unit tests (Node's built-in test runner, no extra packages):
+
+```bash
+npm test
+```
 
 ### Environment variables
 
@@ -42,21 +52,39 @@ Example: `PORT=4000 GAME_TZ=Europe/Berlin npm start`
 ## Project structure
 
 ```
-server.js              Express app: middleware, API routes, validation, scoring transaction
-db.js                  SQLite connection, schema (CREATE TABLE) and prepared queries
-game.js                game rules: normalization, daily question pick, rarity share, tiers
-data/questions.json    the question bank (prompts + accepted answers with seed popularity)
-public/index.html      the single page with three screens: start, game, end
+server.js              Express app: middleware, API routes, validation, shared answer transaction
+db.js                  SQLite connection, schema, safe migration and prepared queries
+game.js                game rules: exact match, checkAnswer (ok/retry/timeout), daily pick, rarity, tiers
+normalize.js           the one normalization used everywhere
+suggest.js             "did you mean": Damerau-Levenshtein distance + rules
+data/questions.json    the question pool (prompts + accepted answers with seed popularity)
+test/                  unit tests (node --test)
+public/index.html      the single page with three screens: start (menu), game, end
 public/style.css       the "terminal" theme
-public/app.js          browser logic: screens, timer, fetch calls, rendering
+public/app.js          browser logic: modes, screens, timer, retries, fetch calls, rendering
 ecosystem.config.js    PM2 config
 deploy/nginx.conf      Nginx reverse proxy example
 ```
 
 ## How it works
 
-1. **Daily set.** `game.js` turns today's date (`YYYY-MM-DD` in `GAME_TZ`) into a number with a hash function and uses it as the seed of a small pseudo-random generator. A Fisher-Yates shuffle with this generator orders the question list, and the first 5 questions are today's set. The same date always gives the same 5 questions, so nothing has to be stored.
-2. **Normalization.** Answers are compared after `NFKC`, lower case, and removing everything except `a-z 0-9 + #`. That way `VS-Code`, `vs code` and `vscode` are the same, as are `<div>` and `div`, or `.py` and `py`. At start-up a lookup map (normalized spelling → answer) is built for every question from the name and the aliases.
+### Two modes
+
+| | Daily round | Practice |
+|---|---|---|
+| Questions | the same 5 for everybody, frozen for the day | 5 random ones per round from the whole pool |
+| How often | once per day | unlimited |
+| Leaderboard | yes | no |
+| Adds votes (changes rarity) | yes | **no** |
+| Stored in | `plays` | `practice_active` (open question) + `practice_plays` (results) |
+| Endpoints | `/api/question/start`, `/api/answer` | `/api/practice/question`, `/api/practice/answer` |
+
+Both modes use the same rules for answers (ok / retry / timeout, 20 + 3 s, attempt cap), implemented once in `game.checkAnswer()` and `handleAnswer()` in `server.js`. Practice calculates tier and points from the current distribution, but it never adds a vote, so spamming practice cannot distort the rarity.
+
+### Rules step by step
+
+1. **Daily set.** `game.js` turns the date (`YYYY-MM-DD` in `GAME_TZ`) into a number with a hash function and uses it as the seed of a small pseudo-random generator. A Fisher-Yates shuffle with this generator orders the question list, and the first 5 are the day's set. On the **first request of a day** the 5 ids are stored in `daily_sets`, and later requests read them from there. That way, adding questions to `questions.json` and restarting the server mid-day does not change today's set. If a stored id no longer exists, it is replaced by the next unused id of the same shuffled order (deterministic) and a warning is logged.
+2. **Normalization.** Answers are compared after `NFKC`, lower case, and removing everything except `a-z 0-9 + #` and Korean syllables `가-힣`. That way `VS-Code`, `vs code` and `vscode` are the same, as are `<div>` and `div`, or `.py` and `py`, and `카톡` still works. At start-up a lookup map (normalized spelling → answer) is built for every question from the name and the aliases.
 3. **Rarity.** Each answer has a `seed` (estimated popularity) plus the real votes stored in `answer_votes`:
    `share = (seed + votes) / Σ(seed + votes of all answers) × 100`.
    The share is computed **before** the player's own vote is added, and then the vote is incremented. Because of the seeds, the percentages make sense from the very first player.
@@ -69,11 +97,32 @@ deploy/nginx.conf      Nginx reverse proxy example
    | Uncommon | 4–10 % | 50 | 🟩 |
    | Familiar | 10–25 % | 30 | 🟦 |
    | Common | ≥ 25 % | 10 | ⬜ |
-   | invalid / timeout | – | 0 | ⬛ |
+   | timeout | – | 0 | ⬛ |
 
-5. **Server-side timer.** When a question is shown, the browser calls `/api/question/start`, which inserts a `plays` row with `started_at`. `INSERT OR IGNORE` means a second call (for example after a reload) does not reset the timer. If the answer arrives more than 20 + 3 seconds after `started_at` (3 s of grace for the network), it is saved as `timeout` with 0 points. The browser's timer is only for display; the server decides.
-6. **One answer per question.** The primary key `(player_id, play_date, question_id)` allows only one row. The answer `UPDATE … WHERE answered_at IS NULL` changes it only once. A second answer gets `409` with the saved result.
-7. **Transaction.** "Read the vote distribution → save the play → +1 vote" runs inside one `db.transaction(...)`, so it is all or nothing.
+5. **Server-side timer.** When a question is shown, the server stores `started_at`: in `plays` for the daily round (`INSERT OR IGNORE`, so a reload does not reset the timer), and in `practice_active` for practice. Every answer is checked against `started_at`. After 20 + 3 seconds (3 s of grace for the network) the question is saved as `timeout` with 0 points, **even if the text is correct**. The browser's timer is only for display; the server decides.
+6. **Several attempts.** One question ends only with a recognized answer or with the time limit. The checks, in order:
+   1. empty text or time over → `timeout` (saved, 0 points);
+   2. 30 different wrong tries already → HTTP `429` (the question stays open, the timer keeps running);
+   3. exact match after normalization → `ok` (saved with tier and points, `attempts` = wrong tries + 1);
+   4. otherwise → `retry` with at most one `suggestion` (see below). Nothing is saved except the attempt counter. If the text equals the previous wrong try, `repeat: true` and the counter does not grow.
+7. **One result per question.** The primary key `(player_id, play_date, question_id)` allows only one row. The finishing `UPDATE … WHERE answered_at IS NULL` changes it only once. Later answers get `409` with the saved result.
+8. **Transaction.** "Read the vote distribution → compute share → +1 vote → save the result" runs inside one `db.transaction(...)`, so it is all or nothing.
+
+### "Did you mean ...?"
+
+`suggest.js` compares the typed text with every written form (name and aliases) of the question's answers, after the same normalization. Distance = **Damerau-Levenshtein** (optimal string alignment): insert, delete or replace one letter, or swap two neighbour letters, each costs 1 typo.
+
+| Rule | Value |
+|---|---|
+| typed text (normalized) | at least 3 characters, else no hint |
+| candidates | never shorter than 3 characters (`ls`, `cd`, `X` are never suggested) |
+| allowed typos | 1 if the longer word has ≤ 5 characters, 2 if it is longer |
+| tie | the answer with the higher `seed` wins |
+| result | the written form that matched, e.g. `git push`, `Python`, `Stack Overflow` |
+
+Examples: `git pusj` → `git push`, `pyton` → `Python`, `javscript` → `JavaScript`, `xyzzy` → none.
+
+A suggestion is only a hint: it never gives points by itself. The player clicks `yes ↵` (or presses Enter again on the same text), and the client sends the suggestion as a normal answer. The server returns at most one suggestion and never a list, so the answer list cannot leak. The 30-try cap stops scripts that would try to guess it.
 
 ### A request from the browser to the database and back (answering)
 
@@ -81,13 +130,16 @@ deploy/nginx.conf      Nginx reverse proxy example
 app.js  submitAnswer()
   └─ fetch POST /api/answer {playerId, questionId, answer}
        └─ Nginx :80 ──proxy──> Node/Express :3000
-            ├─ rate limit middleware (120 req/min per IP)
+            ├─ rate limit middleware (240 req/min per IP)
             ├─ express.json (max 2 KB)
             ├─ validate player (UUID + exists), question (in today's set), answer (string ≤ 100)
-            └─ scoreAnswer transaction (SQLite)
-                 SELECT votes → compute share/tier → INSERT vote (+1) → UPDATE plays
-       <── JSON {result, top, total}
-  └─ showFeedback() renders badge, points and chart with textContent
+            └─ handleAnswer transaction (SQLite) → game.checkAnswer()
+                 retry:   UPDATE plays SET attempts+1, last_normalized
+                 ok:      SELECT votes → share/tier → INSERT vote (+1) → UPDATE plays
+                 timeout: UPDATE plays (0 points)
+       <── JSON {result:{status:'retry', suggestion, repeat}, attempts, secondsLeft}
+           or   {result:{status:'ok'|'timeout', ...}, top, total}
+  └─ showRetry() (shake, chips, "did you mean") or showFeedback(), all with textContent
 ```
 
 ---
@@ -100,21 +152,25 @@ All responses are JSON. Errors look like `{"error": "message"}`.
 |---|---|---|---|
 | POST | `/api/player` | `{nickname}`: 1–16 chars, letters (incl. Korean), digits, space, `_`, `-` | `201 {playerId, nickname}` |
 | GET | `/api/daily` | – | `{date, secondsPerQuestion, questions:[{id,text,ko}], nextRoundAt}` |
-| POST | `/api/question/start` | `{playerId, questionId}` | `{startedAt, secondsLeft}` |
-| POST | `/api/answer` | `{playerId, questionId, answer}` | `{result:{status,canonical,tier,percent,points}, top:[{name,percent}], total}` |
-| GET | `/api/progress` | `?playerId=` | `{date, nickname, total, plays:[{questionId, answered, answer, status, canonical, tier, percent, points}]}` |
+| POST | `/api/question/start` | `{playerId, questionId}` | `{startedAt, secondsLeft, attempts}` |
+| POST | `/api/answer` | `{playerId, questionId, answer}` | finished: `{result:{status,canonical,tier,percent,points}, top:[{name,percent}], total}`<br>retry: `{result:{status:'retry', suggestion, repeat}, attempts, secondsLeft}` |
+| POST | `/api/practice/question` | `{playerId, exclude:[questionIds]}` | `{id, text, ko, secondsPerQuestion}` (starts the timer) |
+| POST | `/api/practice/answer` | `{playerId, questionId, answer}` | same as `/api/answer` without `total` |
+| GET | `/api/progress` | `?playerId=` | `{date, nickname, total, plays:[{questionId, answered, answer, attempts, status, canonical, tier, percent, points}]}` |
 | GET | `/api/leaderboard` | optional `?playerId=` | top 10 `[{nickname, total, isMe}]` |
-| GET | `/api/stats` | – | `{date, players, answers}` |
+| GET | `/api/stats` | – | `{date, players, answers, totalQuestions}` |
 
-`status` is `ok`, `invalid` (unknown answer) or `timeout` (empty or too late).
+`status` is `ok`, `retry` (not recognized, question still open) or `timeout` (empty or too late). Rows from v1 may also contain `invalid`; they count as finished with 0 points. Progress, totals, the leaderboard and stats count only **finished** plays of **today's set**.
+
+`/api/practice/question` picks with `crypto.randomInt` among the ids not in `exclude`. If every id is excluded, the exclusion is ignored. A new call replaces the player's open practice question.
 
 | Code | When |
 |---|---|
-| 400 | bad JSON, bad nickname, `playerId` not a UUID, answer not a string or too long, answer before start |
-| 404 | unknown player, question not in today's set, unknown `/api` route |
-| 409 | question already answered (the body also contains the saved `result`) |
+| 400 | bad JSON, bad nickname, `playerId` not a UUID, answer not a string or too long, answer before start, bad `exclude` |
+| 404 | unknown player, question not in today's set, no open practice question with this id, unknown `/api` route |
+| 409 | question already finished (the body also contains the saved `result`) |
 | 413 | body larger than 2 KB |
-| 429 | more than 120 requests per minute from one IP |
+| 429 | more than 240 requests per minute from one IP, or 30 different wrong tries on one question |
 | 500 | unexpected server error |
 
 The answer lists in `questions.json` are **never** sent to the browser. `/api/daily` returns only `id`, `text` and `ko`.
@@ -130,12 +186,59 @@ answer_votes(question_id TEXT, answer TEXT, count INTEGER,
              PRIMARY KEY (question_id, answer))   -- real votes, all days together
 
 plays(player_id, play_date 'YYYY-MM-DD', question_id,
-      started_at, answered_at,          -- ms; answered_at NULL = not answered yet
+      started_at, answered_at,          -- ms; answered_at NULL = question still open
       raw_answer, canonical, status, tier, percent, points,
+      attempts,                         -- v2: different answers tried (final count when finished)
+      last_normalized,                  -- v2: previous wrong try, to detect repeats
       PRIMARY KEY (player_id, play_date, question_id))
+
+daily_sets(play_date TEXT PK,           -- v2: the frozen 5 ids of each day
+           question_ids TEXT)           -- JSON array, e.g. '["git","os","sql","ai","css"]'
+
+practice_active(player_id TEXT PK,      -- v2: ONE open practice question per player
+                question_id, started_at, attempts, last_normalized)
+
+practice_plays(id INTEGER PK AUTOINCREMENT,  -- v2: finished practice answers
+               player_id, question_id, status, canonical, tier, percent, points,
+               attempts, created_at)
 ```
 
-All queries are prepared statements with `?` parameters (see `db.js`). SQL is never built from strings, so SQL injection is not possible.
+**Migration from v1.** On every start `db.js` reads the existing columns with `PRAGMA table_info(plays)` and runs `ALTER TABLE plays ADD COLUMN ...` only for a missing column. New tables use `CREATE TABLE IF NOT EXISTS`. An old `game.db` keeps working and keeps its data. Old `invalid` rows are shown as "no points".
+
+All queries with values are prepared statements with `?` parameters (see `db.js`), so SQL injection is not possible. The only SQL built from strings is the migration, and its table and column names are constants in the code, never user input.
+
+---
+
+## Adding questions
+
+1. Edit `data/questions.json`. Each prompt looks like this:
+   ```json
+   { "id": "git", "text": "Name a Git command", "ko": "Git 명령어를 말해 보세요",
+     "answers": [ { "name": "push", "seed": 20, "aliases": ["git push"] } ] }
+   ```
+2. Restart the server: `pm2 restart rare-answer` (locally: stop and `npm start` again).
+
+Rules:
+- `id` must be unique in the whole file and should never change (votes and plays refer to it).
+- An alias must not repeat inside one question, also not after normalization. The server logs a warning for an ambiguous spelling.
+- `seed` = rough popularity in percent (how many of 100 students would say this answer). It makes rarity meaningful before real votes exist.
+- Normalization removes spaces and punctuation except `+` and `#`, and lower-cases everything. So `VS Code`, `vs-code` and `vscode` need no separate aliases, but real alternative names do (`visual studio code`).
+- Today's daily set does not change after a restart (`daily_sets`). New questions can appear from tomorrow on, and immediately in practice.
+
+---
+
+## Changes in v2
+
+- **Several attempts per question:** a wrong answer returns `retry`, and the question ends only with a recognized answer or the time limit. The number of attempts is stored (`plays.attempts`). Repeated text is not counted, and 30 different wrong tries give `429`.
+- **"Did you mean ...?"** (`suggest.js`, Damerau-Levenshtein) with one clickable hint, never more.
+- **Practice mode:** unlimited rounds of random prompts, no votes, no leaderboard (`/api/practice/*`, `practice_active`, `practice_plays`). The best round is kept in `localStorage`.
+- **40 prompts** in the pool. Korean aliases work, because normalization keeps `가-힣`.
+- **Frozen daily set** in `daily_sets`: adding questions mid-day does not change today's questions.
+- **Safe DB migration** for v1 databases.
+- Progress, totals, the leaderboard and stats count only finished plays of today's set.
+- Rate limit raised to 240 requests per minute per IP.
+- `npm test` with Node's built-in test runner (`test/suggest.test.js`, `test/game.test.js`).
+- Removed: the final "invalid" result and its ⬛. ⬛ now means timeout only.
 
 ---
 
@@ -195,8 +298,11 @@ cd ~/rare-answer && git pull && npm ci --omit=dev && pm2 restart rare-answer
 
 - **No login.** A player is identified only by the `playerId` in `localStorage`. Clearing storage, using another browser, or "not you?" lets someone play the day again under a new name. Nicknames are not unique.
 - **Single process.** SQLite and the in-memory rate limit are designed for one Node process (`instances: 1` in PM2). The rate-limit counters reset when the server restarts.
-- **Midnight edge case.** If a question is started just before midnight and answered after it, the answer is checked against the new day and is rejected.
+- **Midnight edge case.** If a daily question is started just before midnight and answered after it, the answer is checked against the new day and is rejected.
 - **Seeds are estimates.** Shares come from guessed seed values plus real votes. With few players the seeds dominate the percentages.
-- **Fixed question bank.** With 16 questions and 5 per day, prompts repeat often. Votes are counted across all days.
+- **Question pool.** 40 prompts; with 5 per day a prompt comes back every few days. Votes are counted across all days.
+- **Repeat detection** compares with the previous wrong try only, so `a`, `b`, `a` counts as three different attempts.
+- **Practice is not resumed** after a page reload (the round starts again from the menu). The best practice score lives only in this browser.
+- **Practice is not limited:** a player could practise a prompt before it appears in a daily round. Practice adds no votes, so rarity stays fair.
 - **HTTP only.** The example Nginx config has no HTTPS. "Copy result" then uses a fallback method because the Clipboard API needs a secure context. HTTPS can be added with a domain and `certbot --nginx`.
 - The JetBrains Mono font is loaded from Google Fonts. Without internet access the page falls back to the system monospace font.
