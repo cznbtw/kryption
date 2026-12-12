@@ -12,14 +12,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap">
   <link rel="stylesheet" href="style.css">
+  <!-- defer keeps this order: sound.js defines Sound before app.js uses it -->
+  <script src="sound.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <main class="window">
     <!-- Fake terminal title bar -->
-    <div class="titlebar" aria-hidden="true">
-      <span class="dots"><span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span></span>
-      <span class="titlebar-title">rare-answer — zsh</span>
+    <div class="titlebar">
+      <span class="dots" aria-hidden="true"><span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span></span>
+      <span class="titlebar-title" aria-hidden="true">rare-answer — zsh</span>
+      <!-- Mute toggle: aria-pressed="true" means sound is on -->
+      <button id="sound-btn" type="button" class="sound-btn" aria-label="Sound" aria-pressed="true">sound: on</button>
     </div>
 
     <div class="content">

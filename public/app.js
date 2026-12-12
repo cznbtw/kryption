@@ -754,4 +754,18 @@ function startCountdown() {
   state.countdownId = setInterval(tick, 1000);
 }
 
+// ---------- Sound toggle (title bar) ----------
+
+function renderSoundButton() {
+  const on = !Sound.isMuted();
+  $('sound-btn').textContent = on ? 'sound: on' : 'sound: off';
+  $('sound-btn').setAttribute('aria-pressed', String(on));
+}
+$('sound-btn').addEventListener('click', () => {
+  Sound.setMuted(!Sound.isMuted());
+  renderSoundButton();
+  Sound.click(); // only audible when sound was just turned on
+});
+renderSoundButton();
+
 init();

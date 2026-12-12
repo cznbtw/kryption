@@ -109,6 +109,20 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   white-space: nowrap;
 }
 
+/* Mute toggle on the right side of the title bar */
+.sound-btn {
+  margin-left: auto;
+  padding: 4px 8px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--muted);
+  font: 0.75rem var(--mono);
+  cursor: pointer;
+}
+.sound-btn[aria-pressed="false"] { color: #7d8590; text-decoration: line-through; }
+@media (hover: hover) { .sound-btn:hover { border-color: var(--border); color: var(--text); } }
+
 .content { padding: 24px 18px 28px; }
 
 /* ---------- Shared pieces ---------- */
