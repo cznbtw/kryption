@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rare Answer — daily IT trivia</title>
+  <meta name="description" content="5 IT prompts a day. The rarer your correct answer, the more points you get.">
+  <meta name="theme-color" content="#0d1117">
+  <!-- Inline SVG favicon: green ">" on a dark square (no image file needed) -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cpath d='M10 9l8 7-8 7' fill='none' stroke='%233fb950' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="window">
+    <!-- Fake terminal title bar -->
+    <div class="titlebar" aria-hidden="true">
+      <span class="dots"><span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span></span>
+      <span class="titlebar-title">rare-answer — zsh</span>
+    </div>
+
+    <div class="content">
+      <!-- ============ START SCREEN ============ -->
+      <section id="screen-start" class="screen" aria-labelledby="logo">
+        <h1 id="logo" class="logo"><span class="accent">&gt;</span> rare_answer<span class="cursor" aria-hidden="true"></span></h1>
+        <p class="comment">// 5 prompts · 20s each · rarer answer = more points</p>
+
+        <ul class="tier-legend" aria-label="Tiers and points">
+          <li class="chip tier-common"><span class="chip-dot"></span>Common <b>10</b></li>
+          <li class="chip tier-familiar"><span class="chip-dot"></span>Familiar <b>30</b></li>
+          <li class="chip tier-uncommon"><span class="chip-dot"></span>Uncommon <b>50</b></li>
+          <li class="chip tier-rare"><span class="chip-dot"></span>Rare <b>80</b></li>
+          <li class="chip tier-legendary"><span class="chip-dot"></span>Legendary <b>100</b></li>
+        </ul>
+
+        <p id="stats" class="stats">today: … players · … answers</p>
+
+        <form id="start-form" class="start-form" novalidate>
+          <div class="field">
+            <label for="nickname" class="field-prefix">$ whoami</label>
+            <input id="nickname" name="nickname" type="text" maxlength="16" autocomplete="nickname"
+                   spellcheck="false" placeholder="your nickname" required>
+          </div>
+          <button id="start-btn" type="submit" class="btn btn-primary">./start.sh</button>
+        </form>
+        <p id="start-error" class="error-line" role="alert" hidden></p>
+        <p id="not-you" class="hint" hidden>
+          <button id="not-you-btn" type="button" class="link-btn">not you? start as a new player</button>
+        </p>
+
+        <section class="board" aria-labelledby="start-board-title">
+          <h2 id="start-board-title" class="section-title">today's top</h2>
+          <table id="start-board" class="board-table"><tbody></tbody></table>
+          <p id="start-board-empty" class="muted small" hidden>no players yet — be the first</p>
+        </section>
+      </section>
+
+      <!-- ============ GAME SCREEN ============ -->
+      <section id="screen-game" class="screen" hidden aria-label="Game">
+        <div class="game-header">
+          <span id="progress-label">prompt 1/5</span>
+          <span id="score-label">score: 0</span>
+        </div>
+
+        <div class="timer" id="timer">
+          <div class="timer-track"><div id="timer-bar" class="timer-bar"></div></div>
+          <span id="timer-seconds" class="timer-seconds" aria-hidden="true">20</span>
+        </div>
+        <!-- Screen readers hear the time only at a few moments, not every second -->
+        <p id="timer-live" class="sr-only" aria-live="polite"></p>
+
+        <div class="prompt">
+          <p class="prompt-cmd" aria-hidden="true">$ <span id="prompt-cmd"></span></p>
+          <h2 id="prompt-text" class="prompt-text"></h2>
+          <p id="prompt-ko" class="prompt-ko" lang="ko"></p>
+        </div>
+
+        <form id="answer-form" class="answer-form" autocomplete="off">
+          <div class="field">
+            <label for="answer" class="field-prefix accent" aria-label="Your answer">&gt;</label>
+            <input id="answer" name="answer" type="text" maxlength="60" autocapitalize="off"
+                   spellcheck="false" enterkeyhint="send" placeholder="type your answer">
+          </div>
+          <button id="answer-btn" type="submit" class="btn btn-primary">submit ⏎</button>
+        </form>
+        <p id="answer-error" class="error-line" role="alert" hidden></p>
+
+        <section id="feedback" class="feedback" hidden aria-live="polite">
+          <div id="fb-valid" class="fb-valid">
+            <span id="fb-tier" class="tier-badge"></span>
+            <p id="fb-canonical" class="fb-canonical"></p>
+          </div>
+          <p id="fb-error" class="fb-error"></p>
+          <p class="fb-line"><span id="fb-points" class="fb-points"></span> <span id="fb-percent" class="muted"></span></p>
+
+          <h3 class="section-title">what others answered</h3>
+          <ol id="fb-chart" class="chart"></ol>
+
+          <button id="next-btn" type="button" class="btn btn-wide">next →</button>
+        </section>
+      </section>
+
+      <!-- ============ END SCREEN ============ -->
+      <section id="screen-end" class="screen" hidden aria-labelledby="end-title">
+        <h2 id="end-title" class="end-title"><span class="accent">✓</span> round complete</h2>
+        <p class="end-total"><span id="end-total">0</span><span class="unit">pts</span></p>
+        <div id="end-squares" class="squares" role="img"></div>
+
+        <ol id="end-summary" class="summary"></ol>
+
+        <div class="end-actions">
+          <button id="copy-btn" type="button" class="btn btn-primary">Copy result</button>
+          <span id="countdown" class="countdown">next round in --:--:--</span>
+        </div>
+
+        <section class="board" aria-labelledby="end-board-title">
+          <h3 id="end-board-title" class="section-title">today's top 10</h3>
+          <table id="end-board" class="board-table"><tbody></tbody></table>
+        </section>
+      </section>
+
+      <noscript><p class="error-line">This game needs JavaScript.</p></noscript>
+    </div>
+  </main>
+</body>
+</html>
