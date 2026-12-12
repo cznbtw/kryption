@@ -329,7 +329,9 @@ bash deploy/setup.sh
 Useful: `pm2 status`, `pm2 logs rare-answer`, `pm2 restart rare-answer`.
 
 ### 4. Update after code changes
-Push from your computer, then on the server:
+Automatic: `deploy/autoupdate.sh` runs from cron every minute. When `origin/main` has new commits it runs `deploy/update.sh`, so a `git push` to `main` is live within about a minute. Log: `~/rare-answer/autoupdate.log`.
+
+Manual, if needed:
 ```bash
 cd ~/rare-answer && bash deploy/update.sh
 ```

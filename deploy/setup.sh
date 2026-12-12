@@ -29,6 +29,9 @@ pm2 save
 sudo env PATH="$PATH:/usr/bin" "$(command -v pm2)" startup systemd -u "$USER" --hp "$HOME"
 
 # Nightly DB backup at 03:00 server time.
-( crontab -l 2>/dev/null | grep -v deploy/backup.sh; echo "0 3 * * * bash $PWD/deploy/backup.sh" ) | crontab -
+# Auto-deploy: every minute, pull and restart if origin/main changed.
+( crontab -l 2>/dev/null | grep -v -e deploy/backup.sh -e deploy/autoupdate.sh
+  echo "0 3 * * * bash $PWD/deploy/backup.sh"
+  echo "* * * * * bash $PWD/deploy/autoupdate.sh" ) | crontab -
 
 echo "Done. Open http://<this server's public IP>/"
