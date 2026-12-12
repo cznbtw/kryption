@@ -2,7 +2,7 @@
 
 A daily IT trivia web game. Every day all players get the same 5 prompts, such as "Name a Git command", with 20 seconds for each. Many answers are correct, and **the rarer your correct answer is among all players, the more points it gives.**
 
-A wrong answer does not end the question: you can try again until the time runs out, and small typos get a "did you mean ...?" hint. Besides the daily round there is an unlimited **practice mode** with random prompts from the whole pool (40 prompts now).
+A wrong answer does not end the question: you can try again until the time runs out, and small typos get a "did you mean ...?" hint. Besides the daily round there is an unlimited **practice mode** with random prompts from the whole pool (80 prompts now, each easy, medium or hard).
 
 - Front end: plain HTML, CSS and JavaScript (no framework, no build step)
 - Server: Node.js and Express 4
@@ -69,7 +69,7 @@ db.js                  SQLite connection, schema, safe migration and prepared qu
 game.js                game rules: exact match, checkAnswer (ok/retry/timeout), daily pick, rarity, tiers
 normalize.js           the one normalization used everywhere
 suggest.js             "did you mean": Damerau-Levenshtein distance + rules
-data/questions.json    the question pool (prompts + accepted answers with seed popularity)
+data/questions.json    the question pool: prompts with a difficulty, answers from most to least popular
 test/                  unit tests (node --test)
 public/index.html      the single page with three screens: start (menu), game, end
 public/style.css       the theme: fonts, type scale, tier styles
@@ -103,21 +103,24 @@ Both modes use the same rules for answers (ok / retry / timeout, 20 + 3 s, attem
 
 ### Rules step by step
 
-1. **Daily set.** `game.js` turns the date (`YYYY-MM-DD` in `GAME_TZ`) into a number with a hash function and uses it as the seed of a small pseudo-random generator. A Fisher-Yates shuffle with this generator orders the question list, and the first 5 are the day's set. On the **first request of a day** the 5 ids are stored in `daily_sets`, and later requests read them from there. That way, adding questions to `questions.json` and restarting the server mid-day does not change today's set. If a stored id no longer exists, it is replaced by the next unused id of the same shuffled order (deterministic) and a warning is logged.
+1. **Daily set.** `game.js` turns the date (`YYYY-MM-DD` in `GAME_TZ`) into a number with a hash function and uses it as the seed of a small pseudo-random generator. A Fisher-Yates shuffle with this generator orders the question list; walking that order, the server takes the first **2 easy, 2 medium and 1 hard** question and shows them in that order (easy first). On the **first request of a day** the 5 ids are stored in `daily_sets`, and later requests read them from there. That way, adding questions to `questions.json` and restarting the server mid-day does not change today's set. If a stored id no longer exists, it is replaced by the next unused id of the same shuffled order (deterministic) and a warning is logged.
 2. **Normalization.** Answers are compared after `NFKC`, lower case, and removing everything except `a-z 0-9 + #` and Korean syllables `가-힣`. That way `VS-Code`, `vs code` and `vscode` are the same, as are `<div>` and `div`, or `.py` and `py`, and `카톡` still works. At start-up a lookup map (normalized spelling → answer) is built for every question from the name and the aliases.
-3. **Rarity.** Each answer has a `seed` (estimated popularity) plus the real votes stored in `answer_votes`:
+3. **Rarity.** Each answer has a `seed` (estimated popularity) plus the real votes stored in `answer_votes`. The seed is not written in `questions.json`: the answers there are listed from the most to the least popular, and `game.js` turns the place `k` into a seed with Zipf's law, `seed ∝ 1 / k^s`, with `s` = 1.25 for easy, 1.1 for medium and 0.95 for hard questions (easy questions have one obvious answer, hard ones spread the votes). The **last 3 answers** of every list are deep cuts with a tiny seed. The seeds of a question add up to 100.
+   
    `share = (seed + votes) / Σ(seed + votes of all answers) × 100`.
    The share is computed **before** the player's own vote is added, and then the vote is incremented. Because of the seeds, the percentages make sense from the very first player.
 4. **Tiers.**
 
    | Tier | Share | Points | Square |
    |---|---|---|---|
-   | Legendary | < 1 % | 100 | 🟨 |
-   | Rare | 1–4 % | 80 | 🟪 |
+   | Legendary | < 0.5 %, and one of the 3 rarest answers of the prompt | 100 | 🟨 |
+   | Rare | 0.5–4 % (or below 0.5 % but not one of the 3 rarest) | 80 | 🟪 |
    | Uncommon | 4–10 % | 50 | 🟩 |
    | Familiar | 10–25 % | 30 | 🟦 |
    | Common | ≥ 25 % | 10 | ⬜ |
    | timeout | – | 0 | ⬛ |
+
+   Why the extra Legendary rule: long answer lists have dozens of answers below 0.5 %. Without the limit most correct answers in a long list would be Legendary. With it, each prompt has at most 3 Legendary answers ("rarest" = the smallest seed + votes), so Legendary stays much rarer than Rare.
 
 5. **Server-side timer.** When a question is shown, the server stores `started_at`: in `plays` for the daily round (`INSERT OR IGNORE`, so a reload does not reset the timer), and in `practice_active` for practice. Every answer is checked against `started_at`. After 20 + 3 seconds (3 s of grace for the network) the question is saved as `timeout` with 0 points, **even if the text is correct**. The browser's timer is only for display; the server decides.
 6. **Several attempts.** One question ends only with a recognized answer or with the time limit. The checks, in order:
@@ -233,15 +236,18 @@ All queries with values are prepared statements with `?` parameters (see `db.js`
 
 1. Edit `data/questions.json`. Each prompt looks like this:
    ```json
-   { "id": "git", "text": "Name a Git command", "ko": "Git 명령어를 말해 보세요",
-     "answers": [ { "name": "push", "seed": 20, "aliases": ["git push"] } ] }
+   { "id": "git", "text": "Name a Git command", "ko": "Git 명령어를 말해 보세요", "difficulty": "medium",
+     "answers": [ { "name": "commit" }, { "name": "push" }, ..., { "name": "range-diff" } ] }
    ```
 2. Restart the server: `pm2 restart kryption` (locally: stop and `npm start` again).
 
 Rules:
 - `id` must be unique in the whole file and should never change (votes and plays refer to it).
 - An alias must not repeat inside one question, also not after normalization. The server logs a warning for an ambiguous spelling.
-- `seed` = rough popularity in percent (how many of 100 students would say this answer). It makes rarity meaningful before real votes exist.
+- `difficulty` is `easy`, `medium` or `hard` (the server refuses to start without it). Keep at least 2 easy, 2 medium and 1 hard question.
+- **Order matters:** list answers from the most to the least popular; the seeds come from the order. The last 3 answers are the Legendary deep cuts. Aim for 30-50 answers per prompt.
+- Never rename an existing answer `name`: the votes in `answer_votes` are stored by name. Add a new spelling as an alias instead.
+- New Korean text needs new Hangul in the font subset: run `python3 scripts/build-fonts.py <font folder>` (see [Fonts](#fonts)).
 - Normalization removes spaces and punctuation except `+` and `#`, and lower-cases everything. So `VS Code`, `vs-code` and `vscode` need no separate aliases, but real alternative names do (`visual studio code`).
 - Today's daily set does not change after a restart (`daily_sets`). New questions can appear from tomorrow on, and immediately in practice.
 
@@ -317,6 +323,15 @@ affected by this setting; the mute button controls sound.
 - `npm run screenshots` (`scripts/screenshots.js`) for the README screenshots and checks.
 - No changes to game logic, the API or the database.
 
+### Update 5: more prompts, longer answer lists, difficulty
+
+- **80 prompts** (40 new) with **30-50 accepted answers** each (3,334 in total, before: about 830), including Korean services and Korean spellings (for example `Naver` and `네이버` for the Whale browser).
+- **Difficulty:** every prompt is easy, medium or hard. A daily round is 2 easy, 2 medium, 1 hard, easy first. The game screen shows 1-3 bars and the word.
+- **Legendary is rare again:** below 0.5 % and only the 3 rarest answers of a prompt; other very rare answers are Rare. Before, Legendary was "below 1 %" and long lists made it the most common tier (334 Legendary vs 241 Rare answers).
+- **Seeds from the order** of the answers (Zipf's law), so lists are easy to extend: insert an answer at the right place.
+- The Korean font subset was rebuilt (452 Hangul syllables). New unit tests for seeds, the Legendary limit and the daily mix.
+- All old answer names and aliases were kept, so existing votes and plays still match.
+
 ## Fonts
 
 | Role | Font | Used for |
@@ -325,7 +340,7 @@ affected by this setting; the mute button controls sound.
 | text and data | Martian Mono (variable weight and width) | body text at 87.5 % width, input, buttons, numbers; the timer at 112.5 % |
 | Korean | "Kryption Hangul": a Pretendard subset | Hangul in prompts and notes; other characters (for example in nicknames) fall back to Apple SD Gothic Neo / Malgun Gothic |
 
-All three are under the SIL Open Font License; the licenses are in `public/fonts/`. Pretendard's license reserves its name for the original font, so the subset has its own name. The files are subsets (Latin only, or only the 152 Hangul syllables the game uses), about 106 KB together. The two Latin files are preloaded, use `font-display: swap`, and size-adjusted local fallbacks keep the layout from jumping when the fonts arrive. Changing numbers use `font-variant-numeric: tabular-nums`.
+All three are under the SIL Open Font License; the licenses are in `public/fonts/`. Pretendard's license reserves its name for the original font, so the subset has its own name. The files are subsets (Latin only, or only the Hangul syllables the game uses: 452 after Update 5), about 105 KB on a first load (the Korean bold file, 29 KB more, loads only where bold Hangul appears). The two Latin files are preloaded, use `font-display: swap`, and size-adjusted local fallbacks keep the layout from jumping when the fonts arrive. Changing numbers use `font-variant-numeric: tabular-nums`.
 
 Rebuild after adding questions with new Korean text:
 ```bash
@@ -425,7 +440,8 @@ GitHub redirects the old URL `github.com/cznbtw/rare-answer` to the new one, so 
 - **Single process.** SQLite and the in-memory rate limit are designed for one Node process (`instances: 1` in PM2). The rate-limit counters reset when the server restarts.
 - **Midnight edge case.** If a daily question is started just before midnight and answered after it, the answer is checked against the new day and is rejected.
 - **Seeds are estimates.** Shares come from guessed seed values plus real votes. With few players the seeds dominate the percentages.
-- **Question pool.** 40 prompts; with 5 per day a prompt comes back every few days. Votes are counted across all days.
+- **Question pool.** 80 prompts (27 easy, 27 medium, 26 hard); a daily round takes 1 hard prompt of 26, so a hard prompt comes back about every 26 days, an easy or medium one about every 13 days. Votes are counted across all days.
+- **Seeds come from the list order**, not from real statistics; the real votes slowly take over as more people play.
 - **Repeat detection** compares with the previous wrong try only, so `a`, `b`, `a` counts as three different attempts.
 - **Practice is not resumed** after a page reload (the round starts again from the menu). The best practice score lives only in this browser.
 - **Practice is not limited:** a player could practise a prompt before it appears in a daily round. Practice adds no votes, so rarity stays fair.
