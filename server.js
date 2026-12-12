@@ -71,12 +71,36 @@ function requirePlayer(playerId) {
   return player;
 }
 
+// The 5 questions of a day. The ids are stored in daily_sets on the first request of the
+// day, so adding questions to questions.json (and restarting) never changes a running day.
+function dailySet(date) {
+  let row = queries.getDailySet.get(date);
+  if (!row) {
+    queries.insertDailySet.run(date, JSON.stringify(game.pickDailyIds(date)));
+    row = queries.getDailySet.get(date);
+  }
+  let ids = JSON.parse(row.question_ids);
+  // A stored id may have been removed from questions.json. Replace it with the next unused
+  // id of the same seeded order: deterministic, so every server would pick the same one.
+  if (ids.some((id) => !game.getQuestion(id))) {
+    const spare = game.shuffledIdsForDate(date).filter((id) => !ids.includes(id));
+    ids = ids.map((id) => {
+      if (game.getQuestion(id)) return id;
+      const replacement = spare.shift();
+      console.warn(`[daily] question "${id}" of ${date} no longer exists, replaced by "${replacement}"`);
+      return replacement;
+    });
+    queries.updateDailySet.run(JSON.stringify(ids), date);
+  }
+  return ids.map((id) => game.getQuestion(id));
+}
+
 // The question must exist AND be part of today's set.
 function requireTodayQuestion(questionId, today) {
   if (typeof questionId !== 'string' || questionId.length > 50) {
     throw new HttpError(400, 'questionId must be a string');
   }
-  const question = game.dailyQuestions(today).find((q) => q.id === questionId);
+  const question = dailySet(today).find((q) => q.id === questionId);
   if (!question) throw new HttpError(404, 'Question is not in today\'s set');
   return question;
 }
@@ -121,7 +145,7 @@ app.get('/api/daily', (req, res) => {
   res.json({
     date: today,
     secondsPerQuestion: game.SECONDS_PER_QUESTION,
-    questions: game.dailyQuestions(today).map((q) => ({ id: q.id, text: q.text, ko: q.ko })),
+    questions: dailySet(today).map((q) => ({ id: q.id, text: q.text, ko: q.ko })),
     nextRoundAt: game.nextRoundAt(),
   });
 });

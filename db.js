@@ -49,11 +49,58 @@ db.exec(`
     tier        TEXT,                     -- 'Common' ... 'Legendary', NULL if not ok
     percent     REAL,                     -- share of players with the same answer
     points      INTEGER NOT NULL DEFAULT 0,
+    attempts    INTEGER NOT NULL DEFAULT 0, -- different answers tried (v2)
+    last_normalized TEXT,                 -- previous wrong try, to detect repeats (v2)
     PRIMARY KEY (player_id, play_date, question_id)
   );
 
   CREATE INDEX IF NOT EXISTS plays_by_date ON plays (play_date);
+
+  -- v2: the 5 question ids of each day, frozen on the first request of that day.
+  CREATE TABLE IF NOT EXISTS daily_sets (
+    play_date    TEXT PRIMARY KEY,        -- 'YYYY-MM-DD'
+    question_ids TEXT NOT NULL            -- JSON array, e.g. '["git","os","sql","ai","css"]'
+  );
+
+  -- v2: the ONE open practice question of each player (a new question replaces it).
+  CREATE TABLE IF NOT EXISTS practice_active (
+    player_id       TEXT PRIMARY KEY REFERENCES players(id),
+    question_id     TEXT NOT NULL,
+    started_at      INTEGER NOT NULL,
+    attempts        INTEGER NOT NULL DEFAULT 0,
+    last_normalized TEXT
+  );
+
+  -- v2: finished practice answers. Kept apart from "plays" so practice never
+  -- touches the daily leaderboard.
+  CREATE TABLE IF NOT EXISTS practice_plays (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id   TEXT NOT NULL REFERENCES players(id),
+    question_id TEXT NOT NULL,
+    status      TEXT NOT NULL,            -- 'ok' | 'timeout'
+    canonical   TEXT,
+    tier        TEXT,
+    percent     REAL,
+    points      INTEGER NOT NULL DEFAULT 0,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    created_at  INTEGER NOT NULL
+  );
 `);
+
+// ---------- Migration for databases created by v1 ----------
+// "CREATE TABLE IF NOT EXISTS" does nothing for an existing table, so new columns of an
+// old "plays" table must be added by hand. PRAGMA table_info lists the existing columns;
+// ALTER TABLE runs only if a column is missing, so this is safe to run on every start.
+// (Table and column names cannot be "?" parameters; they are constants here, not user input.)
+function addColumnIfMissing(table, column, definition) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!columns.includes(column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    console.log(`[db] migration: added column ${table}.${column}`);
+  }
+}
+addColumnIfMissing('plays', 'attempts', 'INTEGER NOT NULL DEFAULT 0');
+addColumnIfMissing('plays', 'last_normalized', 'TEXT');
 
 // Prepared statements: SQL is compiled once, values are passed as "?" parameters.
 // Values are never glued into the SQL string, so SQL injection is not possible.
@@ -102,6 +149,11 @@ const queries = {
       ORDER BY total DESC, MAX(pl.answered_at) ASC
       LIMIT ?`
   ),
+  getDailySet: db.prepare('SELECT question_ids FROM daily_sets WHERE play_date = ?'),
+  // OR IGNORE: if two requests race on the first call of the day, the first one wins.
+  insertDailySet: db.prepare('INSERT OR IGNORE INTO daily_sets (play_date, question_ids) VALUES (?, ?)'),
+  updateDailySet: db.prepare('UPDATE daily_sets SET question_ids = ? WHERE play_date = ?'),
+
   stats: db.prepare(
     `SELECT COUNT(DISTINCT player_id) AS players, COUNT(answered_at) AS answers
        FROM plays WHERE play_date = ?`

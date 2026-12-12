@@ -1,11 +1,14 @@
 // game.js — pure game logic, no database and no HTTP here.
-// answer normalization, daily question pick, rarity (share) and tiers.
+// answer lookup, answer checking (ok / retry / timeout), daily question pick, rarity and tiers.
 
 const questions = require('./data/questions.json');
+const { normalize } = require('./normalize');
+const { suggest } = require('./suggest');
 
 const SECONDS_PER_QUESTION = 20;
 const GRACE_SECONDS = 3;          // extra time for slow networks
 const QUESTIONS_PER_DAY = 5;
+const MAX_WRONG_ATTEMPTS = 30;  // after 30 different wrong tries the question is locked (anti brute force)
 const GAME_TZ = process.env.GAME_TZ || 'Asia/Seoul';
 
 // Tiers from rarest to most common. "maxPercent" is exclusive: Rare = 1% <= share < 4%.
@@ -17,16 +20,7 @@ const TIERS = [
   { name: 'Common', maxPercent: Infinity, points: 10 },
 ];
 
-// ---------- Normalization ----------
-
-// "VS-Code", "vs code", "VSCode" -> "vscode";  "<div>" -> "div";  ".py" -> "py";  "C++" -> "c++"
-// NFKC turns full-width characters (e.g. "ＶＳ") into normal ones.
-function normalize(text) {
-  return String(text)
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^a-z0-9+#]/g, '');
-}
+// ---------- Lookup of exact answers ----------
 
 // For each question build a Map: normalized spelling -> answer object.
 // Example for "editor": "vscode" -> {name:"VS Code"}, "visualstudiocode" -> {name:"VS Code"}, ...
@@ -47,6 +41,11 @@ for (const question of questions) {
 
 function getQuestion(id) {
   return questionsById.get(id) || null;
+}
+
+// All question ids in file order, e.g. ['lang', 'browser', ...]
+function allQuestionIds() {
+  return questions.map((q) => q.id);
 }
 
 // Returns the matching answer object, or null if the answer is unknown.
@@ -115,15 +114,22 @@ function seededRandom(seed) {
   };
 }
 
-// Pick today's 5 questions: Fisher-Yates shuffle with the date as the seed.
-function dailyQuestions(dateString) {
+// All question ids in a shuffled order that depends only on the date (Fisher-Yates shuffle
+// with the date as the seed). The first 5 ids are the day's set; the rest are used as
+// replacements if a stored id disappears from questions.json.
+function shuffledIdsForDate(dateString) {
   const random = seededRandom(hashString('rare-answer:' + dateString));
-  const list = questions.map((q) => q.id);
+  const list = allQuestionIds();
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [list[i], list[j]] = [list[j], list[i]];
   }
-  return list.slice(0, QUESTIONS_PER_DAY).map((id) => questionsById.get(id));
+  return list;
+}
+
+// Today's 5 question ids, picked fresh (the server stores them in daily_sets, see server.js).
+function pickDailyIds(dateString) {
+  return shuffledIdsForDate(dateString).slice(0, QUESTIONS_PER_DAY);
 }
 
 // ---------- Rarity ----------
@@ -158,20 +164,72 @@ function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
+// Share, tier and points of a recognized answer, using the distribution BEFORE this answer.
+function rate(question, votes, answerName) {
+  const percent = shareOf(question, votes, answerName);
+  const tier = tierFor(percent);
+  return { percent: round2(percent), tier: tier.name, points: tier.points };
+}
+
+// ---------- Checking one answer (shared by the daily round and practice) ----------
+
+// Seconds left on the clock of an open question (without the grace time), never below 0.
+function secondsLeft(startedAt, now) {
+  return Math.max(0, round2(SECONDS_PER_QUESTION - (now - startedAt) / 1000));
+}
+
+// open = the stored state of the open question: { startedAt, attempts, lastNormalized }
+//   attempts       = how many different wrong answers were tried so far
+//   lastNormalized = the previous wrong try (normalized), to detect "same text again"
+// Returns what should happen; the caller (server.js) saves it to the right table:
+//   { status: 'timeout' }                                  time over or empty answer -> 0 points
+//   { status: 'capped' }                                   too many wrong tries -> HTTP 429
+//   { status: 'ok', answer }                               recognized answer object from questions.json
+//   { status: 'retry', suggestion, repeat, normalized }    not recognized, question stays open
+function checkAnswer(question, open, rawAnswer, now) {
+  const limitMs = (SECONDS_PER_QUESTION + GRACE_SECONDS) * 1000;
+  // Time is checked first: even a correct answer is worth 0 after the limit.
+  if (rawAnswer.trim() === '' || now - open.startedAt > limitMs) {
+    return { status: 'timeout' };
+  }
+  // After the cap every answer is refused until the time runs out, otherwise
+  // a script could keep guessing and learn the answer list from the "ok" replies.
+  if (open.attempts >= MAX_WRONG_ATTEMPTS) {
+    return { status: 'capped' };
+  }
+  const answer = findAnswer(question, rawAnswer);
+  if (answer) {
+    return { status: 'ok', answer };
+  }
+  const normalized = normalize(rawAnswer);
+  return {
+    status: 'retry',
+    suggestion: suggest(question, rawAnswer), // at most ONE hint, or null
+    repeat: normalized === open.lastNormalized, // same text as the previous try
+    normalized,
+  };
+}
+
 module.exports = {
   SECONDS_PER_QUESTION,
   GRACE_SECONDS,
   QUESTIONS_PER_DAY,
+  MAX_WRONG_ATTEMPTS,
   GAME_TZ,
   TIERS,
   normalize,
   getQuestion,
+  allQuestionIds,
   findAnswer,
+  checkAnswer,
+  secondsLeft,
   todayString,
   nextRoundAt,
-  dailyQuestions,
+  shuffledIdsForDate,
+  pickDailyIds,
   shareOf,
   tierFor,
+  rate,
   topAnswers,
   round2,
 };
