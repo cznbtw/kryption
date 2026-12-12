@@ -43,7 +43,7 @@ function check(name, fn) {
 }
 
 function startServer() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rare-fx-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kryption-fx-'));
   const server = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
     env: { ...process.env, PORT: String(PORT), DB_PATH: path.join(dir, 'test.db') },
@@ -192,7 +192,7 @@ async function main() {
       assert.equal(await page.textContent('#fb-tier'), 'Legendary');
       assert.ok((await takeSounds(page)).includes('tier:Legendary'));
       assert.equal(await page.evaluate(() => FX.isRunning()), true);
-      assert.equal(await page.$eval('#fb-tier', (el) => getComputedStyle(el).animationName), 'legendary-pulse');
+      assert.ok((await page.$eval('#fb-tier', (el) => getComputedStyle(el).animationName)).includes('legendary-pulse'));
     });
     let fpsDuring = 0;
     await check('frame rate during the Legendary effect', async () => {
@@ -313,10 +313,10 @@ async function main() {
       assert.equal(await litPixels(p3), 0);
       const style = await p3.$eval('#fb-tier', (el) => {
         const s = getComputedStyle(el);
-        return { animation: s.animationName, shadow: s.boxShadow };
+        return { animation: s.animationName, glow: s.filter };
       });
       assert.equal(style.animation, 'none');
-      assert.notEqual(style.shadow, 'none');
+      assert.ok(style.glow.includes('drop-shadow'), style.glow);
     });
     await calm.close();
   } finally {

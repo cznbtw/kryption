@@ -36,13 +36,18 @@
         <h1 id="logo" class="logo"><span class="wordmark" aria-hidden="true"><span>K</span><span>r</span><span>y</span><span>p</span><span>t</span><span>i</span><span>o</span><span>n</span></span><span class="sr-only">Kryption</span></h1>
         <p class="comment">// 5 prompts · 20s each · rarer answer = more points</p>
 
-        <ul class="tier-legend" aria-label="Tiers and points">
-          <li class="chip tier-common"><span class="chip-dot"></span>Common <b>10</b></li>
-          <li class="chip tier-familiar"><span class="chip-dot"></span>Familiar <b>30</b></li>
-          <li class="chip tier-uncommon"><span class="chip-dot"></span>Uncommon <b>50</b></li>
-          <li class="chip tier-rare"><span class="chip-dot"></span>Rare <b>80</b></li>
-          <li class="chip tier-legendary"><span class="chip-dot"></span>Legendary <b>100</b></li>
-        </ul>
+        <!-- Scoring table. The bar is a 0-30 % scale: how big a share of all answers each tier can be. -->
+        <table class="ledger">
+          <caption>Points for a correct answer</caption>
+          <thead><tr><th scope="col">Tier</th><th scope="col">Players</th><th scope="col">Points</th></tr></thead>
+          <tbody>
+            <tr class="tier-common"><th scope="row" class="tier-name">Common</th><td class="ledger-share">25% or more<span class="scale" aria-hidden="true"><i style="width: 100%"></i></span></td><td class="ledger-pts"><span class="num">10</span> <small>pts</small></td></tr>
+            <tr class="tier-familiar"><th scope="row" class="tier-name">Familiar</th><td class="ledger-share">10–25%<span class="scale" aria-hidden="true"><i style="width: 83%"></i></span></td><td class="ledger-pts"><span class="num">30</span> <small>pts</small></td></tr>
+            <tr class="tier-uncommon"><th scope="row" class="tier-name">Uncommon</th><td class="ledger-share">4–10%<span class="scale" aria-hidden="true"><i style="width: 33%"></i></span></td><td class="ledger-pts"><span class="num">50</span> <small>pts</small></td></tr>
+            <tr class="tier-rare"><th scope="row" class="tier-name">Rare</th><td class="ledger-share">1–4%<span class="scale" aria-hidden="true"><i style="width: 13%"></i></span></td><td class="ledger-pts"><span class="num">80</span> <small>pts</small></td></tr>
+            <tr class="tier-legendary"><th scope="row" class="tier-name">Legendary</th><td class="ledger-share">under 1%<span class="scale" aria-hidden="true"><i style="width: 3%"></i></span></td><td class="ledger-pts"><span class="num">100</span> <small>pts</small></td></tr>
+          </tbody>
+        </table>
 
         <p id="stats" class="stats">today: … players · … answers</p>
         <p class="notice">// new prompts are added regularly · <span class="pool-count">…</span> in the pool now<br><span lang="ko">// 새로운 문제가 계속 추가됩니다</span></p>
@@ -124,7 +129,9 @@
 
         <section id="feedback" class="feedback" hidden aria-live="polite">
           <div id="fb-valid" class="fb-valid">
-            <span id="fb-tier" class="tier-badge"></span>
+            <span id="fb-tier" class="tier-badge tier-name"></span>
+            <!-- Same 0-30 % scale as the start page; the fill is this answer's share (set in app.js) -->
+            <span class="scale fb-scale" aria-hidden="true"><i id="fb-scale-fill"></i></span>
             <p id="fb-canonical" class="fb-canonical"></p>
           </div>
           <p id="fb-error" class="fb-error"></p>

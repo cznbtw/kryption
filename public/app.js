@@ -576,6 +576,8 @@ function showFeedback(result, top) {
     $('fb-canonical').textContent = result.canonical;
     $('fb-points').textContent = `+${result.points} pts`;
     $('fb-percent').textContent = `${formatPercent(result.percent)} of players said this`;
+    // Scale fill: 0-30 % track, at least a sliver so a Legendary answer is still visible.
+    $('fb-scale-fill').style.width = Math.max(Math.min(result.percent / 30, 1) * 100, 1) + '%';
   } else {
     // 'timeout', or 'invalid' from an old v1 database row: both give no points
     $('fb-error').textContent = result.status === 'timeout' ? 'process timed out' : 'no points';
@@ -642,6 +644,7 @@ function renderEndCommon(current) {
     const r = current.results.get(q.id);
     const square = document.createElement('span');
     square.className = 'square ' + tierClass(r && r.tier);
+    square.textContent = r ? r.points : 0; // the points, in the tier's weight (see .square in style.css)
     square.style.setProperty('--i', i);
     squares.append(square);
     Sound.blip(r && r.tier, 0.12 + i * 0.12); // same timing as the CSS pop-in of each square
@@ -659,11 +662,19 @@ function renderEndCommon(current) {
     const prompt = document.createElement('span');
     prompt.className = 'summary-prompt';
     prompt.textContent = q.text;
+    // One line: your answer | tier name | points (three cells, styled like the start-page table)
     const detail = document.createElement('span');
     detail.className = 'summary-detail';
-    const label = r.status === 'ok' ? r.canonical : (r.answer || '—');
-    const tier = r.status === 'ok' ? r.tier : (r.status === 'timeout' ? 'timeout' : 'no points');
-    detail.textContent = `→ ${label} · ${tier} · ${r.points} pts`;
+    const answerCell = document.createElement('span');
+    answerCell.className = 'summary-answer';
+    answerCell.textContent = r.status === 'ok' ? r.canonical : (r.answer || '—');
+    const tierCell = document.createElement('span');
+    tierCell.className = 'tier-name';
+    tierCell.textContent = r.status === 'ok' ? r.tier : (r.status === 'timeout' ? 'timeout' : 'no points');
+    const pointsCell = document.createElement('span');
+    pointsCell.className = 'summary-points num';
+    pointsCell.textContent = `${r.points} pts`;
+    detail.append(answerCell, tierCell, pointsCell);
     li.append(prompt, detail);
     summary.append(li);
   }

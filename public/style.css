@@ -101,14 +101,51 @@
   --radius: 8px;
 }
 
-/* Each tier class sets --tier-color (fills, borders) and --tier-ink (text on dark surfaces).
-   They are equal, except for tier-none: its dark fill is too dim to read as text. */
-.tier-common    { --tier-color: var(--tier-common);    --tier-ink: var(--tier-common); }
-.tier-familiar  { --tier-color: var(--tier-familiar);  --tier-ink: var(--tier-familiar); }
-.tier-uncommon  { --tier-color: var(--tier-uncommon);  --tier-ink: var(--tier-uncommon); }
-.tier-rare      { --tier-color: var(--tier-rare);      --tier-ink: var(--tier-rare); }
-.tier-legendary { --tier-color: var(--tier-legendary); --tier-ink: var(--tier-legendary); }
-.tier-none      { --tier-color: #484f58;               --tier-ink: var(--muted); } /* timeout / no points */
+/* Each tier class sets:
+   --tier-color  fills and bars
+   --tier-ink    text on dark surfaces (equal to the color, except tier-none: its fill is too dim for text)
+   --tier-weight the weight of the tier name: the rarer the tier, the heavier the letters */
+.tier-common    { --tier-color: var(--tier-common);    --tier-ink: var(--tier-common);    --tier-weight: 300; }
+.tier-familiar  { --tier-color: var(--tier-familiar);  --tier-ink: var(--tier-familiar);  --tier-weight: 450; }
+.tier-uncommon  { --tier-color: var(--tier-uncommon);  --tier-ink: var(--tier-uncommon);  --tier-weight: 600; }
+.tier-rare      { --tier-color: var(--tier-rare);      --tier-ink: var(--tier-rare);      --tier-weight: 750; }
+.tier-legendary { --tier-color: var(--tier-legendary); --tier-ink: var(--tier-legendary); --tier-weight: 900; }
+.tier-none      { --tier-color: #484f58;               --tier-ink: var(--muted);          --tier-weight: 300; } /* timeout / no points */
+
+/* A tier name anywhere (start table, feedback, summary): display font in the tier's weight and color. */
+.tier-name {
+  font-family: var(--font-display);
+  font-weight: var(--tier-weight);
+  font-stretch: normal;
+  color: var(--tier-ink);
+}
+
+/* Legendary is the only tier with a metallic finish: gold text with a slow light sweep. */
+.tier-legendary .tier-name,
+.tier-legendary .ledger-pts .num {
+  background: linear-gradient(100deg, #b8862a 20%, #fff1c2 45%, #e3b341 60%, #b8862a 80%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ledger .tier-legendary .tier-name,
+.tier-legendary .ledger-pts .num,
+.tier-legendary .tier-badge { animation: shimmer 3.2s linear infinite; }
+@keyframes shimmer { to { background-position: -250% 0; } }
+
+/* Scale bar: a 0-30 % track; the fill shows a share of all answers. */
+.scale {
+  display: block;
+  position: relative;
+  height: 4px;
+  background: var(--surface-2);
+}
+.scale i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 3px;
+  background: var(--tier-color);
+}
 
 /* ---------- Base ---------- */
 
@@ -338,30 +375,58 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   color: var(--muted);
 }
 
-.tier-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 20px;
-  padding: 0;
-  list-style: none;
+/* Scoring table on the start screen */
+.ledger {
+  width: 100%;
+  margin-top: 24px;
+  border-collapse: collapse;
 }
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+.ledger caption {
+  padding-bottom: 10px;
+  color: var(--muted);
+  text-align: left;
+}
+.ledger thead th {
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+  text-align: left;
+}
+.ledger thead th:last-child { text-align: right; }
+.ledger tbody > tr > * {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.ledger tbody tr:last-child > * { border-bottom: 0; }
+.ledger .tier-name {
+  width: 36%;
+  font-size: var(--fs-base);
+  line-height: 1.2;
+  text-align: left;
+}
+.ledger .ledger-share {
+  padding-right: 12px;
+  color: var(--muted);
   font-size: var(--fs-sm);
 }
-.chip b { color: var(--tier-ink); font-weight: var(--fw-medium); }
-.chip-dot {
-  width: 8px; height: 8px;
-  border-radius: 50%;
-  background: var(--tier-color);
+.ledger-share .scale { margin-top: 6px; }
+/* Common is 25 % or more: its bar runs off the end of the scale */
+.ledger .tier-common .scale i { background: linear-gradient(90deg, var(--tier-color) 85%, transparent); }
+.ledger-pts {
+  width: 22%;
+  color: var(--tier-ink);
+  text-align: right;
+  white-space: nowrap;
+}
+.ledger-pts .num {
+  font: var(--fw-bold) 1.25rem / 1 var(--font-display);
+}
+.ledger-pts small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
 }
 
 .stats {
@@ -583,30 +648,22 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   to   { opacity: 1; transform: none; }
 }
 
+/* Tier name after an answer: large, in the tier's weight, with its scale bar under it */
 .tier-badge {
-  display: inline-block;
-  padding: 6px 14px;
-  border: 2px solid var(--tier-ink);
-  border-radius: 6px;
-  color: var(--tier-ink);
-  font: var(--fw-bold) var(--fs-base) var(--font-display);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
+  display: block;
+  font-size: 1.75rem;
+  line-height: 1.15;
 }
-.tier-legendary .tier-badge {
-  background: rgba(227, 179, 65, 0.08);
-  animation: glow 1.6s ease-in-out infinite alternate;
+.fb-scale { margin-top: 10px; max-width: 320px; }
+/* While the Legendary background effect plays (fx.js adds .fx-legendary to <body>), the gold
+   name pulses with a glow. Legendary is the only tier that ever glows. */
+.fx-legendary .tier-legendary .tier-badge {
+  animation: shimmer 3.2s linear infinite, legendary-pulse 0.5s ease-in-out infinite alternate;
+  transform-origin: left center;
 }
-@keyframes glow {
-  from { box-shadow: 0 0 4px rgba(227, 179, 65, 0.25); }
-  to   { box-shadow: 0 0 18px rgba(227, 179, 65, 0.6); }
-}
-/* While the Legendary background effect plays (fx.js adds .fx-legendary to <body>),
-   the badge pulses with a stronger golden glow. */
-.fx-legendary .tier-legendary .tier-badge { animation: legendary-pulse 0.5s ease-in-out infinite alternate; }
 @keyframes legendary-pulse {
-  from { box-shadow: 0 0 6px rgba(227, 179, 65, 0.4); transform: scale(1); }
-  to   { box-shadow: 0 0 28px rgba(227, 179, 65, 0.9), 0 0 60px rgba(227, 179, 65, 0.35); transform: scale(1.05); }
+  from { filter: drop-shadow(0 0 4px rgba(227, 179, 65, 0.35)); transform: scale(1); }
+  to   { filter: drop-shadow(0 0 16px rgba(227, 179, 65, 0.85)); transform: scale(1.04); }
 }
 
 .fb-canonical {
@@ -688,23 +745,34 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   letter-spacing: 0;
 }
 
+/* Five result squares: the points of each prompt, in the tier's weight and color */
 .squares {
   display: flex;
   gap: 8px;
   margin-top: 20px;
 }
 .square {
-  width: 40px; height: 40px;
+  display: grid;
+  place-items: center;
+  width: 52px; height: 52px;
   background: var(--tier-color);
   border-radius: 6px;
+  color: var(--bg);
+  font: var(--tier-weight) var(--fs-md) / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
   animation: pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both;
   animation-delay: calc(var(--i) * 120ms); /* --i is set in app.js: 0, 1, 2, 3, 4 */
+}
+.square.tier-none { color: var(--text); }
+.square.tier-legendary {
+  background: linear-gradient(115deg, #a8761f 0%, #e3b341 30%, #fff0bd 45%, #e3b341 60%, #9c6b17 100%);
 }
 @keyframes pop {
   from { opacity: 0; transform: scale(0.3); }
   to   { opacity: 1; transform: scale(1); }
 }
 
+/* Summary: one row per prompt, hairline rules like the start table */
 .summary {
   margin-top: 24px;
   padding: 0;
@@ -713,12 +781,21 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 .summary-row {
   display: flex;
   flex-direction: column;
-  padding: 8px 0 8px 12px;
-  border-left: 3px solid var(--tier-color);
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
 }
-.summary-row + .summary-row { margin-top: 6px; }
+.summary-row:last-child { border-bottom: 0; }
 .summary-prompt { color: var(--muted); font-size: var(--fs-sm); }
-.summary-detail { overflow-wrap: anywhere; }
+.summary-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 12px;
+}
+.summary-answer { overflow-wrap: anywhere; }
+.summary-detail .tier-name { font-size: var(--fs-sm); }
+.summary-points { min-width: 6ch; color: var(--muted); text-align: right; }
 
 .end-actions {
   display: flex;
@@ -768,8 +845,7 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   /* Result panel and squares still fade in, without sliding or scaling */
   .feedback, .square { animation: fade-in 0.2s ease-out both !important; }
   .square { animation-delay: 0s !important; }
-  /* No canvas effect and no pulsing: Rare and Legendary get a static glow on the badge instead */
-  .tier-rare .tier-badge { box-shadow: 0 0 16px rgba(188, 140, 255, 0.55); }
-  .tier-legendary .tier-badge { box-shadow: 0 0 20px rgba(227, 179, 65, 0.7); }
+  /* No canvas effect, no shimmer, no pulsing: the Legendary name gets a static glow instead */
+  .tier-legendary .tier-badge { filter: drop-shadow(0 0 10px rgba(227, 179, 65, 0.7)); }
 }
 @keyframes fade-in { from { opacity: 0; } }
