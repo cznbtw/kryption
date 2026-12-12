@@ -232,6 +232,7 @@ async function ensurePlayer() {
 // (Enter in the nickname field counts as the first one, ./start.sh).
 $('start-form').addEventListener('submit', async (event) => {
   event.preventDefault(); // do not reload the page
+  Sound.unlock(); // first user gesture: browsers allow audio from now on
   if (!state.daily) return;
   const mode = event.submitter && event.submitter.id === 'practice-btn' ? 'practice' : 'daily';
   const buttons = [$('start-btn'), $('practice-btn')];
@@ -355,11 +356,13 @@ function setFormEnabled(enabled) {
 
 function startTimer(secondsLeft) {
   stopTimer();
+  lastTickSecond = null; // a new question ticks again in its own last 5 seconds
   state.deadline = performance.now() + secondsLeft * 1000;
   $('timer-live').textContent = `${Math.ceil(secondsLeft)} seconds`;
   const tick = () => {
     const left = Math.max(0, (state.deadline - performance.now()) / 1000);
     renderTimer(left);
+    warningTick(left);
     if (left <= 0) {
       stopTimer();
       state.timeUp = true;
@@ -368,6 +371,16 @@ function startTimer(secondsLeft) {
   };
   tick();
   state.timerId = setInterval(tick, 100);
+}
+
+// Quiet tick once per second in the last 5 seconds. The timer loop runs every 100 ms,
+// so we remember the last second we ticked for and tick only when it changes.
+let lastTickSecond = null;
+function warningTick(left) {
+  const seconds = Math.ceil(left);
+  if (seconds > 5 || seconds < 1 || seconds === lastTickSecond) return;
+  lastTickSecond = seconds;
+  if (!document.hidden) Sound.tick();
 }
 
 function stopTimer() {
@@ -478,6 +491,10 @@ async function submitAnswer(text) {
 
 function showRetry(typed, data) {
   shake($('answer-field'));
+  // A new "did you mean" gets its blip; anything else is a wrong answer (buzz).
+  const suggestion = data.result.suggestion;
+  if (suggestion && suggestion !== state.suggestion) Sound.suggestion();
+  else Sound.wrong();
   const line = $('retry-msg');
   line.textContent = `command not found: ${typed}`;
   line.hidden = false;
@@ -544,6 +561,8 @@ function showFeedback(result, top) {
   feedback.className = 'feedback ' + tierClass(result.tier);
 
   const isValid = result.status === 'ok';
+  if (isValid) Sound.tier(result.tier);
+  else Sound.timeout();
   $('fb-valid').hidden = !isValid;
   $('fb-error').hidden = isValid;
   if (isValid) {
@@ -619,6 +638,7 @@ function renderEndCommon(current) {
     square.className = 'square ' + tierClass(r && r.tier);
     square.style.setProperty('--i', i);
     squares.append(square);
+    Sound.blip(r && r.tier, 0.12 + i * 0.12); // same timing as the CSS pop-in of each square
   });
   squares.setAttribute('aria-label', 'Results: ' + current.questions
     .map((q) => (current.results.get(q.id) || {}).tier || 'no points').join(', '));
@@ -754,7 +774,24 @@ function startCountdown() {
   state.countdownId = setInterval(tick, 1000);
 }
 
-// ---------- Sound toggle (title bar) ----------
+// ---------- Sound toggle (title bar) and UI sounds ----------
+
+// Soft key tick while typing. Modifier keys, shortcuts, Tab/Enter and held-down keys are ignored.
+const SILENT_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab', 'Enter', 'Escape']);
+function onTypingKey(event) {
+  if (event.repeat || event.ctrlKey || event.metaKey || SILENT_KEYS.has(event.key)) return;
+  Sound.keyTick(event.key === 'Backspace' || event.key === 'Delete' ? 'delete' : 'key');
+}
+$('answer').addEventListener('keydown', onTypingKey);
+$('nickname').addEventListener('keydown', onTypingKey);
+
+// Tiny click for navigation buttons (next/finish, copy, menu buttons).
+for (const id of ['start-btn', 'practice-btn', 'next-btn', 'copy-btn', 'again-btn', 'menu-btn', 'not-you-btn']) {
+  $(id).addEventListener('click', () => {
+    Sound.unlock(); // any click is a user gesture
+    Sound.click();
+  });
+}
 
 function renderSoundButton() {
   const on = !Sound.isMuted();
