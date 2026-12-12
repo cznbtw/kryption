@@ -37,6 +37,7 @@
         </ul>
 
         <p id="stats" class="stats">today: … players · … answers</p>
+        <p class="notice">// new prompts are added regularly · <span class="pool-count">…</span> in the pool now<br><span lang="ko">// 새로운 문제가 계속 추가됩니다</span></p>
 
         <form id="start-form" class="start-form" novalidate>
           <div class="field">
@@ -44,7 +45,17 @@
             <input id="nickname" name="nickname" type="text" maxlength="16" autocomplete="nickname"
                    spellcheck="false" placeholder="your nickname" required>
           </div>
-          <button id="start-btn" type="submit" class="btn btn-primary">./start.sh</button>
+          <!-- Two submit buttons: app.js reads event.submitter to know which mode was chosen -->
+          <div class="mode-buttons">
+            <div class="mode">
+              <button id="start-btn" type="submit" class="btn btn-primary">./start.sh</button>
+              <p id="start-desc" class="mode-desc">// daily: today's 5 prompts · counts for the leaderboard</p>
+            </div>
+            <div class="mode">
+              <button id="practice-btn" type="submit" class="btn btn-practice">./practice.sh</button>
+              <p class="mode-desc">// practice: unlimited random prompts · no leaderboard</p>
+            </div>
+          </div>
         </form>
         <p id="start-error" class="error-line" role="alert" hidden></p>
         <p id="not-you" class="hint" hidden>
@@ -61,7 +72,10 @@
       <!-- ============ GAME SCREEN ============ -->
       <section id="screen-game" class="screen" hidden aria-label="Game">
         <div class="game-header">
-          <span id="progress-label">prompt 1/5</span>
+          <span class="header-left">
+            <span id="progress-label">prompt 1/5</span>
+            <span id="mode-badge" class="mode-badge" hidden>PRACTICE</span>
+          </span>
           <span id="score-label">score: 0</span>
         </div>
 
@@ -117,18 +131,27 @@
 
       <!-- ============ END SCREEN ============ -->
       <section id="screen-end" class="screen" hidden aria-labelledby="end-title">
-        <h2 id="end-title" class="end-title"><span class="accent">✓</span> round complete</h2>
+        <h2 id="end-title" class="end-title"><span class="accent">✓</span> <span id="end-title-text">round complete</span></h2>
         <p class="end-total"><span id="end-total">0</span><span class="unit">pts</span></p>
+        <p id="end-best" class="end-best" hidden></p>
         <div id="end-squares" class="squares" role="img"></div>
 
         <ol id="end-summary" class="summary"></ol>
 
-        <div class="end-actions">
+        <!-- "daily-only" parts are hidden on the practice end screen -->
+        <div class="end-actions daily-only">
           <button id="copy-btn" type="button" class="btn btn-primary">Copy result</button>
           <span id="countdown" class="countdown">next round in --:--:--</span>
         </div>
 
-        <section class="board" aria-labelledby="end-board-title">
+        <div class="end-nav">
+          <button id="again-btn" type="button" class="btn btn-practice">play again (practice)</button>
+          <button id="menu-btn" type="button" class="btn">back to menu</button>
+        </div>
+
+        <p class="notice">// new prompts are added regularly · <span class="pool-count">…</span> in the pool now<br><span lang="ko">// 새로운 문제가 계속 추가됩니다</span></p>
+
+        <section class="board daily-only" aria-labelledby="end-board-title">
           <h3 id="end-board-title" class="section-title">today's top 10</h3>
           <table id="end-board" class="board-table"><tbody></tbody></table>
         </section>

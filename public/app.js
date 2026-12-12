@@ -1,8 +1,14 @@
 // app.js — front end of Rare Answer (plain JavaScript, no framework).
 // All text that comes from the server or the user is inserted with textContent,
 // never with innerHTML, so a nickname like "<script>" is shown as text and never executed.
+//
+// Two modes share the same game screen:
+//   daily    — today's 5 prompts, once per day, counts for the leaderboard
+//   practice — 5 random prompts per round, unlimited, no votes and no leaderboard
 
 'use strict';
+
+const ROUND_SIZE = 5;
 
 // ---------- State ----------
 
@@ -10,9 +16,14 @@ const state = {
   playerId: localStorage.getItem('playerId'),
   nickname: localStorage.getItem('nickname'),
   daily: null,            // {date, secondsPerQuestion, questions, nextRoundAt}
-  results: new Map(),     // questionId -> {answer, status, canonical, tier, percent, points}
+  totalQuestions: null,   // size of the question pool (from /api/stats)
+  mode: 'daily',          // which round is on the game screen: 'daily' or 'practice'
+  // One object per mode. results: questionId -> {answer, status, canonical, tier, percent, points}
+  rounds: {
+    daily: { questions: [], results: new Map(), total: 0 },
+    practice: { questions: [], results: new Map(), total: 0 },
+  },
   index: 0,               // position of the current question (0..4)
-  total: 0,
   deadline: 0,            // performance.now() value when time is over
   timerId: null,
   countdownId: null,
@@ -24,6 +35,11 @@ const state = {
   suggestion: null,       // "did you mean" text currently offered, or null
   lastTyped: '',          // input value when the suggestion was offered
 };
+
+// The round that is being played now.
+function round() {
+  return state.rounds[state.mode];
+}
 
 // Squares for "Copy result"; a question without a tier (timeout) becomes ⬛.
 const SQUARES = {
@@ -81,8 +97,15 @@ function tierClass(tier) {
   return tier ? 'tier-' + tier.toLowerCase() : 'tier-none';
 }
 
-function saveResult(questionId, result, answer) {
-  state.results.set(questionId, { ...result, answer });
+function saveResult(results, questionId, result, answer) {
+  results.set(questionId, { ...result, answer });
+}
+
+// "// new prompts are added regularly · 40 in the pool now" on every screen that has it.
+function renderNotices() {
+  for (const span of document.querySelectorAll('.pool-count')) {
+    span.textContent = state.totalQuestions === null ? '…' : state.totalQuestions;
+  }
 }
 
 // Fill a <table> with leaderboard rows. Rows are built with createElement + textContent.
@@ -107,17 +130,12 @@ async function loadLeaderboard() {
   return api('/api/leaderboard' + query);
 }
 
-// ---------- Start screen ----------
+// ---------- Start screen (menu) ----------
 
 async function init() {
   try {
-    const [daily, stats, board] = await Promise.all([
-      api('/api/daily'), api('/api/stats'), loadLeaderboard(),
-    ]);
-    state.daily = daily;
-    $('stats').textContent = `today: ${stats.players} players · ${stats.answers} answers`;
-    renderBoard($('start-board'), board.slice(0, 5));
-    $('start-board-empty').hidden = board.length > 0;
+    state.daily = await api('/api/daily');
+    state.rounds.daily.questions = state.daily.questions;
   } catch (err) {
     showError($('start-error'), 'cannot reach the server: ' + err.message);
     return;
@@ -137,19 +155,55 @@ async function init() {
     $('nickname').value = state.nickname || '';
     $('nickname').readOnly = true;
     $('not-you').hidden = false;
-    if (state.results.size === state.daily.questions.length) return showEnd();
-    $('start-btn').textContent = state.results.size > 0 ? './continue.sh' : './start.sh';
   }
+  // Today's round already finished: show its results directly (as in v1).
+  if (dailyDone()) return showDailyEnd();
+  await showMenu();
+}
+
+// Show the start screen with fresh numbers.
+async function showMenu() {
+  stopTimer();
+  clearInterval(state.countdownId);
+  showScreen('start');
+  updateDailyButton();
+  try {
+    const [stats, board] = await Promise.all([api('/api/stats'), loadLeaderboard()]);
+    state.totalQuestions = stats.totalQuestions;
+    $('stats').textContent = `today: ${stats.players} players · ${stats.answers} answers`;
+    renderBoard($('start-board'), board.slice(0, 5));
+    $('start-board-empty').hidden = board.length > 0;
+  } catch (err) {
+    showError($('start-error'), err.message);
+  }
+  renderNotices();
   $(state.playerId ? 'start-btn' : 'nickname').focus();
+}
+
+function dailyDone() {
+  return state.rounds.daily.results.size === state.daily.questions.length;
+}
+
+// The daily button says what it will do: start, continue or show today's results.
+function updateDailyButton() {
+  const results = state.rounds.daily.results;
+  if (dailyDone()) {
+    $('start-btn').textContent = './results.sh';
+    $('start-desc').textContent = '// today\'s round is done · see your results';
+  } else {
+    $('start-btn').textContent = results.size > 0 ? './continue.sh' : './start.sh';
+    $('start-desc').textContent = '// daily: today\'s 5 prompts · counts for the leaderboard';
+  }
 }
 
 async function loadProgress() {
   const progress = await api('/api/progress?playerId=' + encodeURIComponent(state.playerId));
-  state.results.clear();
+  const daily = state.rounds.daily;
+  daily.results.clear();
   for (const play of progress.plays) {
-    if (play.answered) saveResult(play.questionId, play, play.answer);
+    if (play.answered) saveResult(daily.results, play.questionId, play, play.answer);
   }
-  state.total = progress.total;
+  daily.total = progress.total;
 }
 
 function forgetPlayer() {
@@ -164,68 +218,132 @@ $('not-you-btn').addEventListener('click', () => {
   location.reload();
 });
 
+// Create the player on the first start (the nickname is sent once).
+async function ensurePlayer() {
+  if (state.playerId) return;
+  const player = await api('/api/player', { nickname: $('nickname').value });
+  state.playerId = player.playerId;
+  state.nickname = player.nickname;
+  localStorage.setItem('playerId', player.playerId);
+  localStorage.setItem('nickname', player.nickname);
+}
+
+// The form has two submit buttons; event.submitter tells which one was pressed
+// (Enter in the nickname field counts as the first one, ./start.sh).
 $('start-form').addEventListener('submit', async (event) => {
   event.preventDefault(); // do not reload the page
   if (!state.daily) return;
-  const button = $('start-btn');
-  button.disabled = true;
+  const mode = event.submitter && event.submitter.id === 'practice-btn' ? 'practice' : 'daily';
+  const buttons = [$('start-btn'), $('practice-btn')];
+  buttons.forEach((b) => { b.disabled = true; });
   showError($('start-error'), '');
   try {
-    if (!state.playerId) {
-      const player = await api('/api/player', { nickname: $('nickname').value });
-      state.playerId = player.playerId;
-      state.nickname = player.nickname;
-      localStorage.setItem('playerId', player.playerId);
-      localStorage.setItem('nickname', player.nickname);
+    await ensurePlayer();
+    if (mode === 'practice') {
+      await startPractice();
+    } else if (dailyDone()) {
+      showDailyEnd();
+    } else {
+      state.mode = 'daily';
+      showScreen('game');
+      await nextQuestion();
     }
-    showScreen('game');
-    await nextQuestion();
   } catch (err) {
     showScreen('start');
     showError($('start-error'), err.message);
   } finally {
-    button.disabled = false;
+    buttons.forEach((b) => { b.disabled = false; });
   }
 });
 
+// ---------- Practice ----------
+
+// Ids already asked in this browser session, so practice questions do not repeat
+// until the whole pool has been seen (sessionStorage is cleared when the tab closes).
+function practiceSeen() {
+  return JSON.parse(sessionStorage.getItem('practiceSeen') || '[]');
+}
+
+function rememberPracticeQuestion(id) {
+  let seen = practiceSeen();
+  if (state.totalQuestions && seen.length >= state.totalQuestions) seen = []; // pool used up
+  seen.push(id);
+  sessionStorage.setItem('practiceSeen', JSON.stringify(seen));
+}
+
+async function startPractice() {
+  state.mode = 'practice';
+  state.rounds.practice = { questions: [], results: new Map(), total: 0 };
+  showScreen('game');
+  await nextQuestion();
+}
+
 // ---------- Game screen ----------
 
+// Ask the server for the next question of the current round and start its timer.
+// Returns null when the round is over.
+async function loadNextQuestion() {
+  const current = round();
+  if (state.mode === 'daily') {
+    // Skip questions that are already answered (after a reload).
+    const index = current.questions.findIndex((q) => !current.results.has(q.id));
+    if (index === -1) return null;
+    const question = current.questions[index];
+    const start = await api('/api/question/start', { playerId: state.playerId, questionId: question.id });
+    return { index, question, secondsLeft: start.secondsLeft, attempts: start.attempts };
+  }
+  // practice: a new random question each time, avoiding ones already seen
+  if (current.results.size >= ROUND_SIZE) return null;
+  const question = await api('/api/practice/question', { playerId: state.playerId, exclude: practiceSeen() });
+  rememberPracticeQuestion(question.id);
+  current.questions.push(question);
+  return { index: current.questions.length - 1, question, secondsLeft: question.secondsPerQuestion, attempts: 0 };
+}
+
 async function nextQuestion() {
-  const questions = state.daily.questions;
-  // Skip questions that are already answered (after a reload).
-  state.index = questions.findIndex((q) => !state.results.has(q.id));
-  if (state.index === -1) return showEnd();
-
-  const question = questions[state.index];
-  $('progress-label').textContent = `prompt ${state.index + 1}/${questions.length}`;
-  $('score-label').textContent = `score: ${state.total}`;
-  $('prompt-cmd').textContent = toCommand(question.text);
-  $('prompt-text').textContent = question.text;
-  $('prompt-ko').textContent = question.ko;
-
+  stopTimer();
+  $('mode-badge').hidden = state.mode !== 'practice';
   $('feedback').hidden = true;
   $('answer-form').hidden = false;
   $('timer').classList.remove('is-stopped');
   resetRetryArea();
+  state.open = false; // opened again below, once the server has started the timer
   const input = $('answer');
   input.value = '';
-  setFormEnabled(true);
+  setFormEnabled(false);
   renderTimer(state.daily.secondsPerQuestion);
 
+  let next;
   try {
-    // The server remembers when we started; on reload it returns the time that is left.
-    const start = await api('/api/question/start', { playerId: state.playerId, questionId: question.id });
-    showAttempts(start.attempts);
-    startTimer(start.secondsLeft);
-    input.focus();
+    next = await loadNextQuestion();
   } catch (err) {
-    if (err.status === 409 && err.data.result) {
+    if (state.mode === 'daily' && err.status === 409 && err.data.result) {
       // Already answered in another tab: reload progress from the server and go on.
       await loadProgress();
       return nextQuestion();
     }
     showError($('answer-error'), err.message);
+    return;
   }
+  if (!next) return showEnd();
+
+  state.index = next.index;
+  const { question } = next;
+  $('progress-label').textContent = `prompt ${state.index + 1}/${ROUND_SIZE}`;
+  $('score-label').textContent = `score: ${round().total}`;
+  $('prompt-cmd').textContent = toCommand(question.text);
+  $('prompt-text').textContent = question.text;
+  $('prompt-ko').textContent = question.ko;
+
+  state.open = true;
+  setFormEnabled(true);
+  showAttempts(next.attempts);
+  startTimer(next.secondsLeft);
+  input.focus();
+}
+
+function currentQuestion() {
+  return round().questions[state.index];
 }
 
 function setFormEnabled(enabled) {
@@ -294,6 +412,18 @@ $('answer').addEventListener('input', () => {
   if (state.suggestion && $('answer').value !== state.lastTyped) showSuggestion(null);
 });
 
+// Send one answer. Daily and practice use the same rules, only the URL differs.
+async function sendAnswer(question, answer) {
+  const body = { playerId: state.playerId, questionId: question.id, answer };
+  if (state.mode === 'practice') return api('/api/practice/answer', body);
+  try {
+    return await api('/api/answer', body);
+  } catch (err) {
+    if (err.status !== 409 || !err.data.result) throw err;
+    return err.data; // already answered before: the server sends the saved result
+  }
+}
+
 // text = the answer to send; without it the content of the input is sent.
 async function submitAnswer(text) {
   if (state.sending || !state.open) return; // one request at a time
@@ -306,15 +436,9 @@ async function submitAnswer(text) {
   setFormEnabled(false);
   showError($('answer-error'), '');
 
-  const question = state.daily.questions[state.index];
+  const question = currentQuestion();
   try {
-    let data;
-    try {
-      data = await api('/api/answer', { playerId: state.playerId, questionId: question.id, answer });
-    } catch (err) {
-      if (err.status !== 409 || !err.data.result) throw err;
-      data = err.data; // already answered before: the server sends the saved result
-    }
+    const data = await sendAnswer(question, answer);
     if (data.result.status === 'retry') {
       retried = true;
       showRetry(answer.trim(), data);
@@ -322,9 +446,11 @@ async function submitAnswer(text) {
       // Finished: ok or timeout.
       state.open = false;
       stopTimer();
-      saveResult(question.id, data.result, answer.trim());
-      state.total = data.total;
-      $('score-label').textContent = `score: ${state.total}`;
+      const current = round();
+      saveResult(current.results, question.id, data.result, answer.trim());
+      // Daily: the server sends today's total. Practice: the client adds up the round.
+      current.total = state.mode === 'daily' ? data.total : current.total + data.result.points;
+      $('score-label').textContent = `score: ${current.total}`;
       showFeedback(data.result, data.top);
     }
   } catch (err) {
@@ -390,7 +516,6 @@ function showSuggestion(suggestion) {
 
 function resetRetryArea() {
   $('retry-area').hidden = false;
-  state.open = true;
   state.timeUp = false;
   state.locked = false;
   state.tries = [];
@@ -407,6 +532,8 @@ function shake(element) {
   void element.offsetWidth;
   element.classList.add('shake');
 }
+
+// ---------- Feedback after a finished question ----------
 
 function showFeedback(result, top) {
   $('answer-form').hidden = true;
@@ -433,7 +560,7 @@ function showFeedback(result, top) {
 
   renderChart(top, result);
 
-  const isLast = state.index === state.daily.questions.length - 1;
+  const isLast = state.index === ROUND_SIZE - 1;
   const next = $('next-btn');
   next.textContent = isLast ? 'finish →' : 'next →';
   next.focus();
@@ -469,32 +596,38 @@ function renderChart(top, result) {
 
 $('next-btn').addEventListener('click', () => nextQuestion());
 
-// ---------- End screen ----------
+// ---------- End screen (daily and practice) ----------
 
-async function showEnd() {
+function showEnd() {
+  if (state.mode === 'practice') showPracticeEnd();
+  else showDailyEnd();
+}
+
+// Parts that both end screens share: total, squares and the summary list.
+function renderEndCommon(current) {
   stopTimer();
   showScreen('end');
-  const questions = state.daily.questions;
-  $('end-total').textContent = state.total;
+  renderNotices();
+  $('end-total').textContent = current.total;
 
-  // Row of 5 colored squares, each appears a bit later than the previous one (CSS --i).
+  // Row of colored squares, each appears a bit later than the previous one (CSS --i).
   const squares = $('end-squares');
   squares.replaceChildren();
-  questions.forEach((q, i) => {
-    const r = state.results.get(q.id);
+  current.questions.forEach((q, i) => {
+    const r = current.results.get(q.id);
     const square = document.createElement('span');
     square.className = 'square ' + tierClass(r && r.tier);
     square.style.setProperty('--i', i);
     squares.append(square);
   });
-  squares.setAttribute('aria-label', 'Results: ' + questions
-    .map((q) => (state.results.get(q.id) || {}).tier || 'no points').join(', '));
+  squares.setAttribute('aria-label', 'Results: ' + current.questions
+    .map((q) => (current.results.get(q.id) || {}).tier || 'no points').join(', '));
 
   // Summary: prompt -> your answer · tier · points
   const summary = $('end-summary');
   summary.replaceChildren();
-  for (const q of questions) {
-    const r = state.results.get(q.id) || { status: 'timeout', points: 0 };
+  for (const q of current.questions) {
+    const r = current.results.get(q.id) || { status: 'timeout', points: 0 };
     const li = document.createElement('li');
     li.className = 'summary-row ' + tierClass(r.tier);
     const prompt = document.createElement('span');
@@ -508,22 +641,64 @@ async function showEnd() {
     li.append(prompt, detail);
     summary.append(li);
   }
+}
 
+async function showDailyEnd() {
+  state.mode = 'daily';
+  renderEndCommon(state.rounds.daily);
+  $('end-title-text').textContent = 'round complete';
+  $('end-best').hidden = true;
+  showDailyOnly(true);
+  $('again-btn').textContent = 'play again (practice)';
   startCountdown();
   $('copy-btn').focus();
 
   try {
-    renderBoard($('end-board'), await loadLeaderboard());
+    const [board, stats] = await Promise.all([loadLeaderboard(), api('/api/stats')]);
+    renderBoard($('end-board'), board);
+    state.totalQuestions = stats.totalQuestions;
+    renderNotices();
   } catch {
     // leaderboard is optional; ignore network errors here
   }
 }
 
+function showPracticeEnd() {
+  const current = state.rounds.practice;
+  renderEndCommon(current);
+  $('end-title-text').textContent = 'practice complete';
+  // Best practice round is kept only in this browser.
+  const best = Math.max(Number(localStorage.getItem('bestPracticeRound')) || 0, current.total);
+  localStorage.setItem('bestPracticeRound', String(best));
+  $('end-best').textContent = `best: ${best}`;
+  $('end-best').hidden = false;
+  showDailyOnly(false); // no copy, no countdown, no leaderboard in practice
+  clearInterval(state.countdownId);
+  $('again-btn').textContent = 'play another round';
+  $('again-btn').focus();
+}
+
+// Copy button, countdown and leaderboard exist only on the daily end screen.
+function showDailyOnly(visible) {
+  for (const element of document.querySelectorAll('#screen-end .daily-only')) element.hidden = !visible;
+}
+
+// Both end screens: practice again, or back to the menu.
+$('again-btn').addEventListener('click', async () => {
+  try {
+    await startPractice();
+  } catch (err) {
+    showError($('answer-error'), err.message);
+  }
+});
+$('menu-btn').addEventListener('click', () => showMenu());
+
 function resultText() {
-  const squares = state.daily.questions
-    .map((q) => SQUARES[(state.results.get(q.id) || {}).tier] || '⬛')
+  const daily = state.rounds.daily;
+  const squares = daily.questions
+    .map((q) => SQUARES[(daily.results.get(q.id) || {}).tier] || '⬛')
     .join('');
-  return `Rare Answer ${state.daily.date} · ${state.total} pts\n${squares}`;
+  return `Rare Answer ${state.daily.date} · ${daily.total} pts\n${squares}`;
 }
 
 // navigator.clipboard works only on HTTPS or localhost, and the browser may still refuse it.

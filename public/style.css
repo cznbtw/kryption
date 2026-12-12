@@ -268,6 +268,33 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   margin-top: 14px;
 }
 
+/* Two mode buttons with a one-line description each */
+.mode-buttons {
+  display: grid;
+  gap: 12px;
+}
+.mode { display: flex; flex-direction: column; gap: 6px; }
+.mode .btn { width: 100%; }
+.mode-desc {
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+/* Secondary mode button: outlined in accent-2 */
+.btn-practice {
+  background: transparent;
+  border-color: var(--accent-2);
+  color: var(--accent-2);
+}
+.btn-practice:hover { border-color: var(--accent-2); background: rgba(88, 166, 255, 0.1); }
+
+/* "// new prompts are added regularly · 40 in the pool now" */
+.notice {
+  margin-top: 14px;
+  color: var(--muted);
+  font: 12px/1.6 var(--mono);
+}
+
 /* ---------- Leaderboard table ---------- */
 
 .board-table {
@@ -289,9 +316,20 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 
 /* ---------- Game screen ---------- */
 
+.header-left { display: inline-flex; align-items: center; gap: 10px; }
+.mode-badge {
+  padding: 1px 8px;
+  border: 1px solid var(--accent-2);
+  border-radius: 4px;
+  color: var(--accent-2);
+  font: 700 11px var(--mono);
+  letter-spacing: 0.1em;
+}
+
 .game-header {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   color: var(--muted);
   font: 13px var(--mono);
 }
@@ -576,6 +614,20 @@ h1, h2, h3, p, ol, ul { margin: 0; }
   gap: 12px;
   margin-top: 24px;
 }
+.end-best {
+  margin-top: 6px;
+  color: var(--accent-2);
+  font: 600 15px var(--mono);
+}
+
+.end-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+.end-nav .btn { flex: 1 1 200px; }
+
 .countdown {
   color: var(--muted);
   font: 13px var(--mono);
@@ -587,10 +639,10 @@ h1, h2, h3, p, ol, ul { margin: 0; }
 @media (min-width: 520px) {
   body { padding: 48px 20px; }
   .content { padding: 32px 32px 36px; }
-  .start-form,
   .answer-form { flex-direction: row; }
-  .start-form .btn,
   .answer-form .btn { flex: none; }
+  .start-form { flex-direction: column; }
+  .mode-buttons { grid-template-columns: 1fr 1fr; }
   .chart-row { grid-template-columns: minmax(0, 11rem) 1fr 4rem; }
 }
 
