@@ -14,9 +14,12 @@
   <link rel="stylesheet" href="style.css">
   <!-- defer keeps this order: sound.js defines Sound before app.js uses it -->
   <script src="sound.js" defer></script>
+  <script src="fx.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
+  <!-- Background effects for Rare/Legendary answers (fx.js). Never catches clicks. -->
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
   <main class="window">
     <!-- Fake terminal title bar -->
     <div class="titlebar">
