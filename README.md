@@ -308,49 +308,43 @@ affected by this setting; the mute button controls sound.
 - EC2 → Launch instance → Ubuntu Server 24.04 LTS, `t2.micro`/`t3.micro` (free tier is fine), create or choose a key pair.
 - **Security group inbound rules:** SSH `22` (preferably only your IP) and HTTP `80` (0.0.0.0/0). Do **not** open 3000: Node should only be reached through Nginx.
 
-### 2. Connect and install Node 22, Nginx, PM2
+### 2. Push the code to GitHub (on your computer)
+Create an empty repository (private is fine) and push `main`:
 ```bash
+git remote add origin git@github.com:<you>/rare-answer.git
+git push -u origin main
+```
+For a private repo, on the server run `ssh-keygen -t ed25519` and add `~/.ssh/id_ed25519.pub` to the repo as a read-only **Deploy key** (GitHub → Settings → Deploy keys).
+
+### 3. Connect and run the setup script (once)
+```bash
+chmod 400 your-key.pem
 ssh -i your-key.pem ubuntu@<EC2_PUBLIC_IP>
-
-sudo apt update && sudo apt upgrade -y
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs nginx git build-essential
-sudo npm install -g pm2
-node -v   # v22.x
+sudo apt update && sudo apt install -y git
+git clone <YOUR_REPO_URL> rare-answer && cd rare-answer
+bash deploy/setup.sh
 ```
-(`build-essential` is only needed if `better-sqlite3` has to compile itself. Usually it downloads a prebuilt binary.)
+`deploy/setup.sh` installs Node 22, Nginx, PM2 and sqlite3, adds 1 GB swap, installs dependencies without dev packages (no Playwright browser on the server), enables the Nginx config, starts the app with PM2 (and on every boot), and adds a nightly database backup. Then open `http://<EC2_PUBLIC_IP>/`.
 
-### 3. Get the code and install dependencies
-```bash
-cd ~
-git clone <YOUR_REPO_URL> rare-answer
-cd rare-answer
-npm ci --omit=dev
-```
-
-### 4. Start with PM2
-```bash
-pm2 start ecosystem.config.js
-pm2 save                 # remember the process list
-pm2 startup              # prints a "sudo env PATH=... pm2 startup ..." command: copy and run it
-curl http://127.0.0.1:3000/api/daily    # quick check
-```
 Useful: `pm2 status`, `pm2 logs rare-answer`, `pm2 restart rare-answer`.
 
-### 5. Configure Nginx
+### 4. Update after code changes
+Push from your computer, then on the server:
 ```bash
-sudo cp deploy/nginx.conf /etc/nginx/sites-available/rare-answer
-sudo ln -s /etc/nginx/sites-available/rare-answer /etc/nginx/sites-enabled/
-sudo rm /etc/nginx/sites-enabled/default
-sudo nginx -t            # syntax check
-sudo systemctl reload nginx
+cd ~/rare-answer && bash deploy/update.sh
 ```
-Open `http://<EC2_PUBLIC_IP>/` in a browser.
 
-### 6. Update after code changes
+### 5. Backups
+`deploy/backup.sh` runs every night at 03:00 and writes `backups/game-YYYY-MM-DD.db` (kept 14 days). Copy one to your computer:
 ```bash
-cd ~/rare-answer && git pull && npm ci --omit=dev && pm2 restart rare-answer
+scp -i your-key.pem ubuntu@<EC2_PUBLIC_IP>:rare-answer/backups/game-*.db .
 ```
+These backups live on the same disk: terminating the instance deletes them too.
+
+### 6. Tips
+- Allocate an **Elastic IP** and associate it with the instance so the address survives a stop/start (free while attached to a running instance).
+- Set a **budget alert** (Billing → Budgets, e.g. $1) to catch any charge early.
+- HTTPS: point a domain at the IP, then `sudo apt install -y certbot python3-certbot-nginx && sudo certbot --nginx -d <your-domain>` and open port 443.
 
 ---
 
